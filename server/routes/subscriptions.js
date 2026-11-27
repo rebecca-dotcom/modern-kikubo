@@ -6,9 +6,9 @@ const roles = require('../middleware/roles');
 const prisma = new PrismaClient();
 
 const PLANS = {
-  MONTHLY:   { amount: 50000,  days: 30  },
-  QUARTERLY: { amount: 120000, days: 90  },
-  YEARLY:    { amount: 400000, days: 365 },
+  MONTHLY:   { amount: 15000, days: 30  },
+  QUARTERLY: { amount: 40000, days: 90  },
+  YEARLY:    { amount: 120000, days: 365 },
 };
 
 // POST /api/subscriptions/pay — vendor pays for a subscription

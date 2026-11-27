@@ -4,6 +4,15 @@ import api from '../api';
 import DashboardLayout from '../components/DashboardLayout';
 import './Dashboard.css';
 
+const STATUS_PILL = {
+  PENDING:   'pill-pending',
+  PAID:      'pill-paid',
+  PREPARING: 'pill-preparing',
+  PICKED_UP: 'pill-picked-up',
+  DELIVERED: 'pill-delivered',
+  CANCELLED: 'pill-cancelled',
+};
+
 /* ── Simple SVG bar chart ── */
 function OrdersBarChart({ orders }) {
   const statuses = ['PENDING', 'PAID', 'PREPARING', 'PICKED_UP', 'DELIVERED', 'CANCELLED'];
@@ -86,13 +95,36 @@ export default function AdminDashboard() {
     <DashboardLayout title="Admin Dashboard">
       <div className="dashboard">
 
-        {/* Overview tab — bar chart */}
+        {/* Overview tab — stat cards + bar chart */}
         {tab === 'overview' && (
           <div>
-            <h2 className="dash-section-title" style={{ marginTop: '2rem', marginBottom: '1rem' }}>Orders by status</h2>
+            <div className="dash-stats" style={{ marginTop: '1rem' }}>
+              <div className="stat-card">
+                <p className="stat-num">{stats?.vendors ?? '—'}</p>
+                <p className="stat-label">Vendors</p>
+              </div>
+              <div className="stat-card">
+                <p className="stat-num">{stats?.buyers ?? '—'}</p>
+                <p className="stat-label">Buyers</p>
+              </div>
+              <div className="stat-card">
+                <p className="stat-num">{stats?.products ?? '—'}</p>
+                <p className="stat-label">Listings</p>
+              </div>
+              <div className="stat-card">
+                <p className="stat-num">{stats?.orders ?? '—'}</p>
+                <p className="stat-label">Total Orders</p>
+              </div>
+              <div className="stat-card stat-card-accent">
+                <p className="stat-num sub-active">{stats?.activeSubs ?? '—'}</p>
+                <p className="stat-label">Active Subs</p>
+              </div>
+            </div>
+
+            <h2 className="dash-section-title" style={{ marginBottom: '1rem' }}>Orders by status</h2>
             <div style={{ background: '#fff', borderRadius: '10px', padding: '1.25rem', boxShadow: '0 1px 4px rgba(0,0,0,0.07)' }}>
               {orders.length === 0
-                ? <p className="dash-empty" style={{ margin: 0 }}>No orders yet.</p>
+                ? <p className="dash-empty" style={{ margin: 0 }}>No orders placed yet — they will appear here once buyers start purchasing.</p>
                 : <OrdersBarChart orders={orders} />
               }
             </div>
@@ -125,7 +157,7 @@ export default function AdminDashboard() {
             <h2 className="dash-section-title" style={{ marginTop: '2rem', marginBottom: '1rem' }}>Vendors ({vendors.length})</h2>
             <div className="orders-list">
               {vendors.length === 0
-                ? <p className="dash-empty">No vendors yet.</p>
+                ? <p className="dash-empty">No vendors registered yet. Vendors appear here after they set up their shop.</p>
                 : vendors.map(v => (
                   <div key={v.id} className="order-card">
                     <div className="order-card-top">
@@ -162,7 +194,9 @@ export default function AdminDashboard() {
                   <div key={o.id} className="order-card">
                     <div className="order-card-top">
                       <span className="order-id">#{o.id.slice(-6).toUpperCase()}</span>
-                      <span style={{ fontSize: '0.82rem', fontWeight: 700, textTransform: 'uppercase', color: '#555' }}>{o.status}</span>
+                      <span className={`order-status-pill ${STATUS_PILL[o.status] || 'pill-pending'}`}>
+                        {o.status.replace('_', ' ')}
+                      </span>
                     </div>
                     <p style={{ margin: '4px 0', fontSize: '0.85rem' }}>📍 {o.deliveryAddress}</p>
                     <p style={{ margin: '4px 0', fontSize: '0.85rem' }}>Buyer: {o.buyer?.name}</p>
@@ -191,7 +225,7 @@ export default function AdminDashboard() {
             <h2 className="dash-section-title" style={{ marginTop: '2rem', marginBottom: '1rem' }}>Boda Riders ({bodas.length})</h2>
             <div className="orders-list">
               {bodas.length === 0
-                ? <p className="dash-empty">No boda riders registered yet.</p>
+                ? <p className="dash-empty">No boda riders yet. Riders appear after they register and their profile is approved.</p>
                 : bodas.map(b => (
                   <div key={b.id} className="order-card">
                     <div className="order-card-top">
