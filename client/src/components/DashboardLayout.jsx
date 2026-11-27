@@ -32,7 +32,7 @@ function getHour() { return new Date().getHours(); }
 function greeting(name) {
   const h = getHour();
   const time = h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
-  return `Good ${time}, ${name?.split(' ')[0]} 👋`;
+  return `Good ${time}, ${name?.split(' ')[0] || 'there'} 👋`;
 }
 
 export default function DashboardLayout({ title, children }) {
