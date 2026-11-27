@@ -28,16 +28,21 @@ export default function ProductDetail() {
     setErr('');
     setStep('processing');
     try {
-      await api.post('/orders', {
-        vendorId: product.vendorId,
+      const { data } = await api.post('/payments/initiate', {
+        phone,
+        network,
+        amount:          total,
+        vendorId:        product.vendorId,
         deliveryAddress: address,
-        items: [{ productId: product.id, quantity: 1 }],
+        items: [{ productId: product.id, quantity: 1, price: product.price }],
       });
-      // simulate network round-trip (real Flutterwave would redirect here)
-      await new Promise(r => setTimeout(r, 2200));
-      setStep('success');
+
+      if (!data.redirect_url) throw new Error('Could not start payment. Please try again.');
+
+      // Redirect to Pesapal payment page (MTN & Airtel options shown there)
+      window.location.href = data.redirect_url;
     } catch (e) {
-      setErr(e.response?.data?.error || 'Could not place order. Are you signed in?');
+      setErr(e.response?.data?.error || e.message || 'Could not complete payment.');
       setStep('payment');
     }
   }
@@ -140,7 +145,7 @@ function PaymentModal({ total, network, setNetwork, phone, setPhone, processing,
     <div className="pay-modal">
       <div className="pay-modal-header">
         <div className="pay-modal-logo">
-          <span className="pay-fw-badge">Powered by Flutterwave</span>
+          <span className="pay-fw-badge">Powered by Pesapal</span>
         </div>
         <p className="pay-amount">UGX {total.toLocaleString()}</p>
       </div>
@@ -176,7 +181,7 @@ function PaymentModal({ total, network, setNetwork, phone, setPhone, processing,
           />
         </label>
         <p className="pay-hint">
-          You will receive a prompt on your {network} line to authorise the payment of UGX {total.toLocaleString()}.
+          You will be redirected to Pesapal to complete payment via {network} MoMo.
         </p>
 
         {processing ? (
@@ -193,7 +198,7 @@ function PaymentModal({ total, network, setNetwork, phone, setPhone, processing,
       </form>
 
       <p className="pay-test-note">
-        ⚠ Demo mode — no real charge. Flutterwave live key pending.
+        ⚠ Sandbox mode — Pesapal test environment, no real charge.
       </p>
     </div>
   );

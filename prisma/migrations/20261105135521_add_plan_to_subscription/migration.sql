@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "Subscription" ADD COLUMN     "plan" TEXT NOT NULL DEFAULT 'MONTHLY',
+ALTER COLUMN "amount" SET DEFAULT 50000;

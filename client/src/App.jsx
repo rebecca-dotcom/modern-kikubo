@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import PaymentCallback from './pages/PaymentCallback';
 import { AuthProvider } from './context/AuthContext';
 import Navbar from './components/Navbar';
 import Home from './pages/Home';
@@ -28,6 +29,7 @@ export default function App() {
           <Route path="/boda"               element={<BodaDashboard />} />
           <Route path="/admin"              element={<AdminDashboard />} />
           <Route path="/search"             element={<SearchResults />} />
+          <Route path="/payment/callback"   element={<PaymentCallback />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

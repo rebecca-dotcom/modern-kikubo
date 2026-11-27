@@ -6,10 +6,19 @@ import './Dashboard.css';
 const EMPTY_PRODUCT = { title: '', description: '', price: '', category: 'WOMEN', size: '', condition: 'GOOD' };
 
 const PLANS = [
-  { key: 'MONTHLY',   label: 'Monthly',   price: 'UGX 50,000',  days: '30 days'  },
-  { key: 'QUARTERLY', label: 'Quarterly', price: 'UGX 120,000', days: '90 days'  },
-  { key: 'YEARLY',    label: 'Yearly',    price: 'UGX 400,000', days: '365 days' },
+  { key: 'MONTHLY',   label: 'Monthly',   price: 'UGX 15,000',  days: '30 days'  },
+  { key: 'QUARTERLY', label: 'Quarterly', price: 'UGX 40,000',  days: '90 days'  },
+  { key: 'YEARLY',    label: 'Yearly',    price: 'UGX 120,000', days: '365 days' },
 ];
+
+const STATUS_PILL = {
+  PENDING:   'pill-pending',
+  PAID:      'pill-paid',
+  PREPARING: 'pill-preparing',
+  PICKED_UP: 'pill-picked-up',
+  DELIVERED: 'pill-delivered',
+  CANCELLED: 'pill-cancelled',
+};
 
 function SubscribeModal({ onClose, onSuccess }) {
   const [plan, setPlan]       = useState('MONTHLY');
@@ -207,20 +216,44 @@ export default function VendorDashboard() {
         </div>
       </div>
 
-      <div className="dash-stats">
-        <div className="stat-card">
-          <p className="stat-num">{data.products.length}</p>
-          <p className="stat-label">Listings</p>
-        </div>
-        <div className="stat-card">
-          <p className="stat-num">{data.orders.length}</p>
-          <p className="stat-label">Orders</p>
-        </div>
-        <div className="stat-card">
-          <p className="stat-num">{data.subscriptions[0]?.status === 'ACTIVE' ? '✓' : '✗'}</p>
-          <p className="stat-label">Subscription</p>
-        </div>
-      </div>
+      {(() => {
+        const sub = data.subscriptions[0];
+        const isSubActive = sub?.status === 'ACTIVE';
+        const paidStatuses = ['PAID','PREPARING','PICKED_UP','DELIVERED'];
+        const earnings = data.orders
+          .filter(o => paidStatuses.includes(o.status))
+          .reduce((sum, o) => sum + o.totalAmount, 0);
+        const pendingCount = data.orders.filter(o => o.status === 'PENDING').length;
+        const expiryLabel = sub?.expiresAt
+          ? new Date(sub.expiresAt).toLocaleDateString('en-UG', { day: 'numeric', month: 'short', year: 'numeric' })
+          : null;
+        return (
+          <div className="dash-stats">
+            <div className="stat-card">
+              <p className="stat-num">{data.products.length}</p>
+              <p className="stat-label">Listings</p>
+            </div>
+            <div className="stat-card">
+              <p className="stat-num">{data.orders.length}</p>
+              <p className="stat-label">Total Orders</p>
+              {pendingCount > 0 && <p className="stat-sub">{pendingCount} pending</p>}
+            </div>
+            <div className="stat-card">
+              <p className={`stat-num earnings`}>
+                {earnings > 0 ? `UGX ${earnings.toLocaleString()}` : '—'}
+              </p>
+              <p className="stat-label">Revenue (paid)</p>
+            </div>
+            <div className="stat-card stat-card-accent">
+              <p className={`stat-num ${isSubActive ? 'sub-active' : 'sub-inactive'}`}>
+                {isSubActive ? '✓ Active' : '✗ Inactive'}
+              </p>
+              <p className="stat-label">Subscription</p>
+              {expiryLabel && <p className="stat-sub">Expires {expiryLabel}</p>}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Add listing section */}
       <div className="dash-section-header">
@@ -303,14 +336,16 @@ export default function VendorDashboard() {
 
       <h2 className="dash-section-title" style={{ marginTop: '2.5rem' }}>Recent orders</h2>
       {data.orders.length === 0 ? (
-        <p className="dash-empty">No orders yet.</p>
+        <p className="dash-empty">No orders yet — buyers will appear here when they purchase your items.</p>
       ) : (
         <div className="orders-list">
           {data.orders.slice(0, 10).map((o) => (
             <div key={o.id} className="order-row">
-              <span className="order-id">#{o.id.slice(-6)}</span>
+              <span className="order-id">#{o.id.slice(-6).toUpperCase()}</span>
               <span>UGX {o.totalAmount.toLocaleString()}</span>
-              <span className={`order-status ${o.status.toLowerCase()}`}>{o.status}</span>
+              <span className={`order-status-pill ${STATUS_PILL[o.status] || 'pill-pending'}`}>
+                {o.status.replace('_', ' ')}
+              </span>
             </div>
           ))}
         </div>
