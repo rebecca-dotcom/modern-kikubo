@@ -99,6 +99,27 @@ async fn main() -> std::io::Result<()> {
                 }),
             )
 
+            // Homepage — shows API info at the root URL.
+            .route("/", web::get().to(|| async {
+                HttpResponse::Ok().json(serde_json::json!({
+                    "app":     "Modern Kikubo API",
+                    "version": "1.0.0",
+                    "stack":   "Rust / Actix-web 4 + SQLx + PostgreSQL",
+                    "status":  "running",
+                    "endpoints": {
+                        "health":        "GET  /api/health",
+                        "auth":          "POST /api/auth/register | /api/auth/login",
+                        "products":      "GET  /api/products | /api/products/:id",
+                        "orders":        "GET  /api/orders  | PATCH /api/orders/:id",
+                        "vendors":       "GET  /api/vendors/me | /api/vendors/:id",
+                        "subscriptions": "POST /api/subscriptions/pay",
+                        "payments":      "POST /api/payments/initiate | GET /api/payments/verify/:id",
+                        "delivery":      "GET  /api/delivery/orders | PATCH /api/delivery/orders/:id",
+                        "websocket":     "GET  /ws"
+                    }
+                }))
+            }))
+
             // Health check — used by Render's deployment checks and load balancers.
             .route("/api/health", web::get().to(|| async {
                 HttpResponse::Ok().json(serde_json::json!({
