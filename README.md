@@ -30,12 +30,13 @@ Interactive low-fidelity wireframes covering all five key screens:
 |---|---|
 | **Role-based authentication** | Four roles: Admin, Vendor, Buyer, Boda Rider — each with its own dashboard |
 | **Product listings** | Vendors upload clothes with photos (Cloudinary), price, size, condition and category |
-| **Mobile Money payment** | MTN MoMo & Airtel Money checkout flow (mock; Flutterwave live integration pending Uganda approval) |
+| **Mobile Money payment** | MTN MoMo & Airtel Money checkout via Pesapal API |
 | **Vendor subscriptions** | Monthly / Quarterly / Yearly plans paid via MoMo to activate a vendor shop |
 | **Boda delivery tracking** | Admin assigns a rider to a paid order; rider updates status (Picked Up → Delivered) |
 | **Email notifications** | Vendor emailed on new order; buyer emailed when order is picked up and delivered |
 | **Search & browse** | Search across all categories or filter within Women / Men / Children / Sports |
 | **Admin dashboard** | Manage vendors, orders, riders, and subscriptions with an SVG bar chart overview |
+| **Real-time backend** | WebSocket endpoint for live order status updates (actix-ws) |
 
 ---
 
@@ -48,16 +49,29 @@ Interactive low-fidelity wireframes covering all five key screens:
 - CSS Modules (no UI library — all custom)
 
 ### Backend
-- **Node.js 20** + Express 4
-- **PostgreSQL 15** + Prisma ORM 5
-- JWT authentication + bcryptjs
-- Multer + multer-storage-cloudinary (image uploads)
-- Nodemailer (email notifications)
+- **Rust** + Actix-web 4 (async HTTP framework)
+- **SQLx 0.7** — compile-time-verified PostgreSQL queries
+- **bcrypt 0.15** — password hashing
+- **jsonwebtoken 9** — JWT authentication (HS256)
+- **actix-ws** — WebSocket real-time backend
+- **reqwest** — outbound HTTP (Pesapal, Cloudinary)
+- **tracing + tracing-actix-web** — structured JSON logging
+
+### Database
+- **PostgreSQL 15** + Prisma ORM (schema / migrations)
+
+### Python Utilities
+- **psycopg2** — database seeding and analytics scripts
+- **pytest + requests** — API integration tests
+- **scripts/seed_db.py** — seed users, vendors, products, subscriptions
+- **scripts/analytics.py** — sales report with ASCII charts
+- **scripts/health_check.py** — smoke-test every endpoint after deploy
 
 ### Services
 - **Cloudinary** — product photo storage
-- **Gmail** (via Nodemailer) — transactional email
-- **Flutterwave** (planned) — live MoMo payments
+- **Gmail** (via Nodemailer on the frontend side) — transactional email
+- **Pesapal** — MoMo payment processing
+- **Render** — backend deployment (Docker)
 
 ---
 
@@ -65,20 +79,34 @@ Interactive low-fidelity wireframes covering all five key screens:
 
 ```
 modern-kikubo/
-├── client/                  # React frontend (Vite)
+├── client/                      # React frontend (Vite)
 │   └── src/
-│       ├── api/             # Axios instance
-│       ├── components/      # Navbar, DashboardLayout, ProductCard
-│       ├── context/         # AuthContext (JWT + user state)
-│       └── pages/           # Home, Category, ProductDetail, dashboards
-├── server/                  # Express backend
-│   ├── middleware/          # auth.js, roles.js, upload.js
-│   ├── routes/              # auth, products, vendors, orders, delivery, admin, subscriptions
-│   └── services/            # email.js (Nodemailer)
+│       ├── api/                 # Axios instance
+│       ├── components/          # Navbar, DashboardLayout, ProductCard
+│       ├── context/             # AuthContext (JWT + user state)
+│       └── pages/               # Home, Category, ProductDetail, dashboards
+├── rust-backend/                # Rust / Actix-web REST API
+│   ├── src/
+│   │   ├── main.rs              # Server entry point
+│   │   ├── config.rs            # Settings from environment variables
+│   │   ├── errors.rs            # Centralised AppError → HTTP responses
+│   │   ├── middleware/          # JWT extractor (FromRequest)
+│   │   ├── models/              # Serde structs (User, Product, Order, …)
+│   │   └── routes/              # auth, products, orders, vendors, admin,
+│   │                            # subscriptions, payments, delivery, ws
+│   ├── Cargo.toml
+│   └── Dockerfile               # Multi-stage build (rust:slim → debian:slim)
+├── scripts/                     # Python utilities
+│   ├── seed_db.py               # Seed demo data
+│   ├── analytics.py             # Sales analytics report
+│   ├── health_check.py          # Post-deploy smoke test
+│   └── requirements.txt
+├── tests/
+│   └── test_api.py              # pytest integration tests (14 tests)
 ├── prisma/
-│   ├── schema.prisma        # Data models
-│   └── migrations/          # Migration history
-└── .env                     # Environment variables (never committed)
+│   ├── schema.prisma            # Data models
+│   └── migrations/              # Migration history
+└── .env                         # Environment variables (never committed)
 ```
 
 ---
@@ -112,8 +140,9 @@ Boda        — plateNo, isActive
 ## Getting Started
 
 ### Prerequisites
-- Node.js 20+
+- [Rust](https://rustup.rs/) 1.78+
 - PostgreSQL 15
+- Python 3.11+ (for utility scripts)
 - A [Cloudinary](https://cloudinary.com) account (free tier works)
 
 ### 1. Clone the repository
@@ -124,47 +153,34 @@ cd modern-kikubo
 
 ### 2. Set up environment variables
 ```bash
-cp .env.example .env
+cp rust-backend/.env.example .env
 ```
-Edit `.env` and fill in your values (see `.env.example` for all required keys).
+Edit `.env` and fill in your values.
 
-### 3. Install dependencies
+### 3. Set up the database
 ```bash
-# Backend
-cd server && npm install
-
-# Frontend
-cd ../client && npm install
-```
-
-### 4. Set up the database
-```bash
-cd ..
 npx prisma migrate dev
 npx prisma generate
 ```
 
-### 5. Create an admin account
+### 4. Seed demo data (optional)
 ```bash
-cd server
-node -e "
-const { PrismaClient } = require('@prisma/client');
-const bcrypt = require('bcryptjs');
-const p = new PrismaClient();
-p.user.create({ data: { name: 'Admin', email: 'admin@kikubo.ug', phone: '0700000000', password: bcrypt.hashSync('Admin1234!', 10), role: 'ADMIN' } }).then(() => { console.log('Admin created'); p.disconnect(); });
-"
+pip install -r scripts/requirements.txt
+python scripts/seed_db.py
 ```
 
-### 6. Run the app
+### 5. Run the Rust backend
 ```bash
-# Terminal 1 — backend (port 5000)
-cd server && npm run dev
-
-# Terminal 2 — frontend (port 5173)
-cd client && npm run dev
+cd rust-backend
+cargo run
+# Server starts on http://localhost:5000
 ```
 
-Open [http://localhost:5173](http://localhost:5173)
+### 6. Run the React frontend
+```bash
+cd client && npm install && npm run dev
+# Frontend starts on http://localhost:5173
+```
 
 ---
 
@@ -172,48 +188,76 @@ Open [http://localhost:5173](http://localhost:5173)
 
 | Method | Endpoint | Auth | Description |
 |---|---|---|---|
+| GET | `/api/health` | — | Health check |
 | POST | `/api/auth/register` | — | Register a new user |
 | POST | `/api/auth/login` | — | Login, returns JWT |
-| GET | `/api/products` | — | List products (supports `?category=&search=&page=`) |
+| GET | `/api/auth/me` | JWT | Current user profile |
+| GET | `/api/products` | — | List products (`?category=&search=`) |
 | GET | `/api/products/:id` | — | Single product detail |
-| POST | `/api/products` | VENDOR | Create a listing (multipart/form-data) |
+| POST | `/api/products` | VENDOR | Create a listing |
 | DELETE | `/api/products/:id` | VENDOR/ADMIN | Delete a listing |
-| POST | `/api/vendors/register` | VENDOR | Register a shop |
-| GET | `/api/vendors/me` | VENDOR | Get own shop + products + orders |
+| GET | `/api/vendors/me` | VENDOR | Own shop + subscription |
+| GET | `/api/vendors/:id` | — | Public vendor profile |
 | POST | `/api/orders` | BUYER | Place an order |
-| GET | `/api/orders/my` | BUYER | Buyer's order history |
+| GET | `/api/orders` | JWT | Order list (filtered by role) |
 | PATCH | `/api/orders/:id/status` | VENDOR/BODA/ADMIN | Update order status |
 | POST | `/api/subscriptions/pay` | VENDOR | Pay for a subscription plan |
-| PATCH | `/api/delivery/:id/assign` | ADMIN | Assign a boda rider to an order |
-| GET | `/api/delivery/my` | BODA | Rider's assigned deliveries |
+| POST | `/api/payments/initiate` | BUYER | Start Pesapal MoMo payment |
+| GET | `/api/payments/verify` | — | Pesapal IPN callback |
+| GET | `/api/delivery/orders` | BODA | Rider's delivery queue |
+| PATCH | `/api/delivery/:id/status` | BODA | Update delivery status |
 | GET | `/api/admin/stats` | ADMIN | Platform stats |
-| GET | `/api/admin/vendors` | ADMIN | All vendors |
+| GET | `/api/admin/users` | ADMIN | All users |
 | GET | `/api/admin/orders` | ADMIN | All orders |
-| GET | `/api/admin/bodas` | ADMIN | All boda riders |
-| GET | `/api/admin/subscriptions` | ADMIN | All subscriptions |
-| PATCH | `/api/admin/vendors/:id/activate` | ADMIN | Activate / deactivate a vendor |
+| GET | `/api/ws` | — | WebSocket endpoint (real-time) |
 
 ---
 
-## Live Demo
+## Running Tests
 
-> Run with ngrok for a shareable URL:
-> ```bash
-> cd client && npm run build
-> cd ../server && node index.js   # serves built frontend on port 5000
-> ngrok http 5000
-> ```
+```bash
+# Start the Rust backend first (cargo run in rust-backend/)
+pip install -r scripts/requirements.txt
+pytest tests/test_api.py -v
+```
+
+---
+
+## Deployment (Render)
+
+The backend deploys to Render as a Docker service using `rust-backend/Dockerfile`.
+
+Required environment variables on Render:
+```
+DATABASE_URL
+JWT_SECRET
+CLIENT_URL
+PORT=5000
+LOG_LEVEL=info
+PESAPAL_CONSUMER_KEY
+PESAPAL_CONSUMER_SECRET
+CLOUDINARY_CLOUD_NAME
+CLOUDINARY_API_KEY
+CLOUDINARY_API_SECRET
+```
 
 ---
 
 ## Roadmap
 
-- [ ] Live Flutterwave MoMo integration (pending Uganda approval)
+- [x] Role-based authentication (JWT + bcrypt)
+- [x] Product listings with Cloudinary image upload
+- [x] Pesapal MoMo payment integration
+- [x] Vendor subscription plans
+- [x] Boda delivery tracking
+- [x] Rust/Actix-web backend
+- [x] WebSocket real-time backend
+- [x] Python analytics & test suite
+- [ ] Deploy Rust backend to Render
+- [ ] Live Flutterwave MoMo fallback
 - [ ] Product ratings and reviews after delivery
-- [ ] Vendor order status updates (mark as Preparing)
 - [ ] Subscription renewal reminder emails
 - [ ] Mobile responsiveness polish
-- [ ] Deploy to Render
 
 ---
 
