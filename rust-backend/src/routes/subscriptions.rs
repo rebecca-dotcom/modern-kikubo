@@ -78,7 +78,7 @@ pub async fn pay(
         vendor.id,
         body.plan,
         amount,
-        expires_at,
+        expires_at.naive_utc(),
     )
     .execute(pool.as_ref()).await?;
 

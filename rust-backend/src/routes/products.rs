@@ -43,7 +43,7 @@ pub async fn list(pool: web::Data<PgPool>) -> Result<HttpResponse, AppError> {
         size:         r.size,
         condition:    r.condition.unwrap_or_default(),
         photos:       r.photos.unwrap_or_default(),
-        is_available: r.is_available.unwrap_or(true),
+        is_available: r.is_available,
         created_at:   r.created_at,
     })
     .collect::<Vec<_>>();
@@ -82,7 +82,7 @@ pub async fn get_one(
         size:         r.size,
         condition:    r.condition.unwrap_or_default(),
         photos:       r.photos.unwrap_or_default(),
-        is_available: r.is_available.unwrap_or(true),
+        is_available: r.is_available,
         created_at:   r.created_at,
     }))
 }
@@ -151,7 +151,7 @@ pub async fn create(
         size:         r.size,
         condition:    r.condition.unwrap_or_default(),
         photos:       r.photos.unwrap_or_default(),
-        is_available: r.is_available.unwrap_or(true),
+        is_available: r.is_available,
         created_at:   r.created_at,
     }))
 }

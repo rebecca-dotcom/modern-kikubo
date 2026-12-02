@@ -1,6 +1,6 @@
 // models/vendor.rs — Vendor profile and subscription data structures
 
-use chrono::{DateTime, Utc};
+use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
 /// A vendor profile row as stored in the database.
@@ -12,7 +12,7 @@ pub struct Vendor {
     pub location:    String,
     pub description: Option<String>,
     pub is_active:   bool,
-    pub created_at:  DateTime<Utc>,
+    pub created_at:  NaiveDateTime,
 }
 
 /// A subscription record for a vendor.
@@ -23,8 +23,8 @@ pub struct Subscription {
     pub plan:       String,   // "MONTHLY" | "QUARTERLY" | "YEARLY"
     pub amount:     i32,
     pub status:     String,   // SubStatus as text
-    pub expires_at: DateTime<Utc>,
-    pub paid_at:    DateTime<Utc>,
+    pub expires_at: NaiveDateTime,
+    pub paid_at:    NaiveDateTime,
 }
 
 /// Request body for POST /api/subscriptions/pay

@@ -1,6 +1,6 @@
 // models/product.rs — Product catalogue data structures
 
-use chrono::{DateTime, Utc};
+use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
 /// A product row as stored in the database.
@@ -17,7 +17,7 @@ pub struct Product {
     pub condition:    String,
     pub photos:       Vec<String>,
     pub is_available: bool,
-    pub created_at:   DateTime<Utc>,
+    pub created_at:   NaiveDateTime,
 }
 
 /// Request body for POST /api/products
