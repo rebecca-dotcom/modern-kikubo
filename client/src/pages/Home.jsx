@@ -17,7 +17,7 @@ export default function Home() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    api.get('/products?limit=8').then((r) => setFeatured(r.data.products)).catch(() => {});
+    api.get('/products').then((r) => setFeatured(Array.isArray(r.data) ? r.data.slice(0, 8) : [])).catch(() => {});
   }, []);
 
   const handleSearch = (e) => {

@@ -23,7 +23,7 @@ export default function Category() {
   useEffect(() => {
     setLoading(true);
     api.get(`/products?category=${category}&search=${search}&page=${page}`)
-      .then((r) => { setProducts(r.data.products); setTotalPages(r.data.pages); })
+      .then((r) => { setProducts(Array.isArray(r.data) ? r.data : []); setTotalPages(1); })
       .finally(() => setLoading(false));
   }, [category, search, page]);
 
