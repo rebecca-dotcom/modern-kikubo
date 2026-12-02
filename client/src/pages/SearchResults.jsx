@@ -14,7 +14,7 @@ export default function SearchResults() {
     if (!q.trim()) return;
     setLoading(true);
     api.get(`/products?search=${encodeURIComponent(q)}`)
-      .then(r => setProducts(r.data.products))
+      .then(r => setProducts(Array.isArray(r.data) ? r.data : []))
       .catch(() => setProducts([]))
       .finally(() => setLoading(false));
   }, [q]);
