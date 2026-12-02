@@ -126,12 +126,11 @@ pub async fn update_status(
         return Err(AppError::Forbidden);
     }
     let id = path.into_inner();
-    sqlx::query!(
-        r#"UPDATE "Order" SET status = $1::"OrderStatus" WHERE id = $2"#,
-        body.status,
-        id,
-    )
-    .execute(pool.as_ref()).await?;
+    // Uses query() (non-macro) — SQLx macro can't map Rust String → Postgres "OrderStatus" enum.
+    sqlx::query(r#"UPDATE "Order" SET status = $1::"OrderStatus" WHERE id = $2"#)
+        .bind(&body.status)
+        .bind(&id)
+        .execute(pool.as_ref()).await?;
 
     Ok(HttpResponse::Ok().json(serde_json::json!({ "success": true })))
 }

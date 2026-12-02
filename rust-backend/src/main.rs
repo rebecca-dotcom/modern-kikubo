@@ -17,7 +17,7 @@
 //   actix-ws      — WebSocket real-time backend (Session 12)
 
 use actix_cors::Cors;
-use actix_web::{middleware, web, App, HttpServer};
+use actix_web::{web, App, HttpServer};
 use tracing_actix_web::TracingLogger;
 
 mod config;
@@ -81,7 +81,7 @@ async fn main() -> std::io::Result<()> {
             // so log lines for a single request can be correlated in log aggregators.
             .wrap(TracingLogger::default())
             .wrap(cors)
-            .wrap(middleware::NormalizePath::trim())
+            .wrap(actix_web::middleware::NormalizePath::trim())
 
             // Inject shared state into all handlers.
             .app_data(pool_data.clone())

@@ -110,22 +110,21 @@ pub async fn create(
     let id = Uuid::new_v4().to_string();
 
     // photos is a PostgreSQL text[] array.
-    sqlx::query!(
-        r#"
-        INSERT INTO "Product" (id, "vendorId", title, description, price,
-                               category, size, condition, photos)
-        VALUES ($1, $2, $3, $4, $5, $6::"Category", $7, $8::"Condition", $9)
-        "#,
-        id,
-        vendor.id,
-        body.title,
-        body.description,
-        body.price,
-        body.category,
-        body.size,
-        body.condition,
-        &body.photos,
+    // Uses query() (non-macro) — SQLx macro can't map Rust String → Postgres "Category"/"Condition" enums.
+    sqlx::query(
+        r#"INSERT INTO "Product" (id, "vendorId", title, description, price,
+                                  category, size, condition, photos)
+           VALUES ($1, $2, $3, $4, $5, $6::"Category", $7, $8::"Condition", $9)"#,
     )
+    .bind(&id)
+    .bind(&vendor.id)
+    .bind(&body.title)
+    .bind(&body.description)
+    .bind(body.price)
+    .bind(&body.category)
+    .bind(&body.size)
+    .bind(&body.condition)
+    .bind(&body.photos)
     .execute(pool.as_ref())
     .await?;
 
