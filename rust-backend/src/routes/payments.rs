@@ -221,11 +221,16 @@ pub async fn initiate(
     // Record the payment as PENDING with Pesapal's tracking id for later verification.
     let method = if body.network.to_uppercase() == "AIRTEL" { "AIRTEL" } else { "MTN" };
     let pay_id = Uuid::new_v4().to_string();
-    sqlx::query!(
+    // Uses query() (non-macro) — SQLx macro can't map Rust &str → Postgres "PayMethod" enum.
+    sqlx::query(
         r#"INSERT INTO "Payment" (id, "orderId", amount, method, status, reference)
            VALUES ($1, $2, $3, $4::"PayMethod", 'PENDING'::"PayStatus", $5)"#,
-        pay_id, order_id, body.amount, method, pesapal.order_tracking_id,
     )
+    .bind(&pay_id)
+    .bind(&order_id)
+    .bind(body.amount)
+    .bind(method)
+    .bind(&pesapal.order_tracking_id)
     .execute(pool.as_ref()).await?;
 
     Ok(HttpResponse::Ok().json(serde_json::json!({

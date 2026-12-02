@@ -13,7 +13,7 @@
 
 use actix_web::{web, HttpResponse};
 use bcrypt::{hash, verify, DEFAULT_COST};
-use sqlx::PgPool;
+use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use crate::{
@@ -39,19 +39,20 @@ pub async fn register(
     let id   = Uuid::new_v4().to_string();
 
     // Insert the new user and return the public fields in one query.
-    let result = sqlx::query!(
+    // Uses query() (non-macro) because SQLx macro can't map Rust String → Postgres "Role" enum.
+    let result = sqlx::query(
         r#"
         INSERT INTO "User" (id, name, email, phone, password, role)
         VALUES ($1, $2, $3, $4, $5, $6::"Role")
         RETURNING id, name, email, phone, role::text as role
         "#,
-        id,
-        body.name,
-        body.email,
-        body.phone,
-        hashed,
-        role,
     )
+    .bind(&id)
+    .bind(&body.name)
+    .bind(&body.email)
+    .bind(&body.phone)
+    .bind(&hashed)
+    .bind(&role)
     .fetch_one(pool.as_ref())
     .await
     .map_err(|e| {
@@ -64,11 +65,11 @@ pub async fn register(
     })?;
 
     let user = UserPublic {
-        id:    result.id,
-        name:  result.name,
-        email: result.email,
-        phone: result.phone,
-        role:  result.role.unwrap_or_else(|| "BUYER".to_string()),
+        id:    result.get("id"),
+        name:  result.get("name"),
+        email: result.get("email"),
+        phone: result.get("phone"),
+        role:  result.get::<Option<String>, _>("role").unwrap_or_else(|| "BUYER".to_string()),
     };
     let token = create_token(&user.id, &user.role, &settings.jwt_secret)?;
 
