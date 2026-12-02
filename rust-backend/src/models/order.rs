@@ -1,6 +1,6 @@
 // models/order.rs — Order, cart item, and payment data structures
 
-use chrono::{DateTime, Utc};
+use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
 /// An order row as stored in the database.
@@ -14,8 +14,8 @@ pub struct Order {
     pub total_amount:     i32,
     pub delivery_fee:     i32,
     pub delivery_address: String,
-    pub created_at:       DateTime<Utc>,
-    pub updated_at:       DateTime<Utc>,
+    pub created_at:       NaiveDateTime,
+    pub updated_at:       NaiveDateTime,
 }
 
 /// An individual item within an order.

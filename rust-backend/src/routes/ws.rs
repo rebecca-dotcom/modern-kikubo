@@ -14,7 +14,7 @@
 //   5. Client sends "close" or disconnects — task exits cleanly
 
 use actix_web::{web, HttpRequest, HttpResponse};
-use actix_ws::Message;
+use actix_ws::AggregatedMessage;
 use futures_util::StreamExt;
 
 /// WebSocket upgrade handler.
@@ -45,7 +45,7 @@ pub async fn ws_handler(
         // Message loop — runs until the client disconnects or sends Close.
         while let Some(msg) = stream.next().await {
             match msg {
-                Ok(Message::Text(text)) => {
+                Ok(AggregatedMessage::Text(text)) => {
                     // The client can subscribe to a specific order id:
                     // { "type": "subscribe", "orderId": "abc123" }
                     // For now we echo the message back as an acknowledgement.
@@ -56,20 +56,20 @@ pub async fn ws_handler(
                     let _ = session.text(echo.to_string()).await;
                 }
 
-                Ok(Message::Ping(bytes)) => {
+                Ok(AggregatedMessage::Ping(bytes)) => {
                     // Respond to ping to keep the connection alive through
                     // proxies that close idle WebSocket connections.
                     let _ = session.pong(&bytes).await;
                 }
 
-                Ok(Message::Close(reason)) => {
+                Ok(AggregatedMessage::Close(reason)) => {
                     // Client requested a clean close — honour it.
                     let _ = session.close(reason).await;
                     break;
                 }
 
                 // Binary messages and stream errors terminate the connection.
-                Err(_) | Ok(Message::Binary(_)) => break,
+                Err(_) | Ok(AggregatedMessage::Binary(_)) => break,
 
                 // Continuation frames are handled by aggregate_continuations above.
                 _ => {}
