@@ -1,0 +1,67 @@
+// routes/mod.rs — Route registration
+//
+// configure() is called once in main.rs to mount every route module
+// under its /api/* prefix. This keeps main.rs clean and makes it
+// easy to see the full API surface in one place.
+
+pub mod admin;
+pub mod auth;
+pub mod delivery;
+pub mod orders;
+pub mod payments;
+pub mod products;
+pub mod subscriptions;
+pub mod vendors;
+pub mod ws;
+
+use actix_web::web;
+
+/// Mounts all API routes onto the Actix-web service configuration.
+pub fn configure(cfg: &mut web::ServiceConfig) {
+    cfg
+        // Authentication — register, login, profile
+        .service(web::scope("/api/auth")
+            .route("/register", web::post().to(auth::register))
+            .route("/login",    web::post().to(auth::login))
+            .route("/me",       web::get().to(auth::me)))
+
+        // Product catalogue — public reads, vendor writes
+        .service(web::scope("/api/products")
+            .route("",      web::get().to(products::list))
+            .route("",      web::post().to(products::create))
+            .route("/{id}", web::get().to(products::get_one))
+            .route("/{id}", web::delete().to(products::delete)))
+
+        // Orders — role-filtered list + status updates
+        .service(web::scope("/api/orders")
+            .route("",      web::get().to(orders::list))
+            .route("/{id}", web::patch().to(orders::update_status)))
+
+        // Vendor profiles and stats
+        .service(web::scope("/api/vendors")
+            .route("/me",   web::get().to(vendors::my_profile))
+            .route("/{id}", web::get().to(vendors::get_vendor)))
+
+        // Admin dashboard
+        .service(web::scope("/api/admin")
+            .route("/stats",  web::get().to(admin::stats))
+            .route("/users",  web::get().to(admin::list_users))
+            .route("/orders", web::get().to(admin::list_orders)))
+
+        // Subscription plan payments
+        .service(web::scope("/api/subscriptions")
+            .route("/pay", web::post().to(subscriptions::pay)))
+
+        // Pesapal payment integration
+        .service(web::scope("/api/payments")
+            .route("/initiate",         web::post().to(payments::initiate))
+            .route("/verify/{id}",      web::get().to(payments::verify)))
+
+        // Boda (motorcycle delivery) rider endpoints
+        .service(web::scope("/api/delivery")
+            .route("/orders",       web::get().to(delivery::list_orders))
+            .route("/orders/{id}",  web::patch().to(delivery::update_status)))
+
+        // WebSocket — real-time order status notifications (Session 12)
+        .route("/ws", web::get().to(ws::ws_handler));
+}
