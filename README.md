@@ -254,7 +254,6 @@ CLOUDINARY_API_SECRET
 - [x] WebSocket real-time backend
 - [x] Python analytics & test suite
 - [ ] Deploy Rust backend to Render
-- [ ] Live Flutterwave MoMo fallback
 - [ ] Product ratings and reviews after delivery
 - [ ] Subscription renewal reminder emails
 - [ ] Mobile responsiveness polish
