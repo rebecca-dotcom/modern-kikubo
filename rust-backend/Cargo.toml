@@ -1,0 +1,60 @@
+[package]
+name    = "modern-kikubo-api"
+version = "0.1.0"
+edition = "2021"
+
+# ── Web framework ────────────────────────────────────────────────────────────
+# actix-web 4 is the production-grade async HTTP framework used in
+# "Zero to Production in Rust" (Luca Palmieri). actix-cors handles
+# the CORS preflight requests from the React frontend.
+[dependencies]
+actix-web  = "4"
+actix-cors = "0.7"
+actix-ws   = "0.3"   # WebSocket support (Session 12 — real-time backend)
+
+# ── Async runtime ────────────────────────────────────────────────────────────
+# Tokio is the async executor; actix-web requires it.
+tokio = { version = "1", features = ["full"] }
+
+# ── Database ─────────────────────────────────────────────────────────────────
+# SQLx provides compile-time-checked SQL queries against PostgreSQL.
+# chrono and macros features are needed for DateTime types and query! macro.
+sqlx = { version = "0.7", features = [
+    "runtime-tokio-native-tls",
+    "postgres",
+    "chrono",
+    "macros",
+] }
+
+# ── Serialization ────────────────────────────────────────────────────────────
+serde      = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# ── Authentication ───────────────────────────────────────────────────────────
+jsonwebtoken = "9"   # JWT signing and verification (HS256)
+bcrypt       = "0.15" # password hashing (cost factor 10)
+
+# ── HTTP client ──────────────────────────────────────────────────────────────
+# reqwest is used for outbound calls to Pesapal payment API and Cloudinary.
+reqwest = { version = "0.11", features = ["json"] }
+
+# ── Utilities ────────────────────────────────────────────────────────────────
+dotenv  = "0.15"              # loads .env file in development
+chrono  = { version = "0.4", features = ["serde"] }  # timestamps
+uuid    = { version = "1",   features = ["v4"] }     # id generation
+
+# ── Error handling ───────────────────────────────────────────────────────────
+# thiserror generates std::error::Error implementations from an enum.
+# This is the pattern recommended in "Zero to Production in Rust".
+thiserror = "1"
+
+# ── Structured logging (Telemetry) ───────────────────────────────────────────
+# tracing + tracing-subscriber emit structured JSON log events.
+# tracing-actix-web attaches a request_id and span to every HTTP request.
+# (Covers Point 4: Telemetry / Logging from the INCO course criteria)
+tracing            = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+tracing-actix-web  = "0.7"
+
+# ── Futures ──────────────────────────────────────────────────────────────────
+futures-util = "0.3"
