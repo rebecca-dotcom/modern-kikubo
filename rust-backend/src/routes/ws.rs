@@ -51,7 +51,7 @@ pub async fn ws_handler(
                     // For now we echo the message back as an acknowledgement.
                     let echo = serde_json::json!({
                         "type": "ack",
-                        "data": text.as_ref(),
+                        "data": text.as_str(),
                     });
                     let _ = session.text(echo.to_string()).await;
                 }
