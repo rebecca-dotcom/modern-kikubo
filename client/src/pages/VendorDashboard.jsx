@@ -149,18 +149,36 @@ export default function VendorDashboard() {
     } finally { setDeletingId(null); }
   }
 
+  async function uploadToCloudinary(file) {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('upload_preset', 'kikubo_uploads');
+    const res = await fetch('https://api.cloudinary.com/v1_1/craft0tq/image/upload', {
+      method: 'POST',
+      body: form,
+    });
+    if (!res.ok) throw new Error('Photo upload failed');
+    const data = await res.json();
+    return data.secure_url;
+  }
+
   async function addListing(e) {
     e.preventDefault();
     setAddSaving(true); setAddErr('');
     try {
-      await api.post('/products', { ...product, price: Number(product.price), photos: [] });
+      let photos = [];
+      if (photoFile) {
+        const url = await uploadToCloudinary(photoFile);
+        photos = [url];
+      }
+      await api.post('/products', { ...product, price: Number(product.price), photos });
       setProduct(EMPTY_PRODUCT);
       setPhotoFile(null);
       setPhotoPreview('');
       setShowAdd(false);
       load();
     } catch (e) {
-      setAddErr(e.response?.data?.message || 'Could not save listing');
+      setAddErr(e.response?.data?.message || e.message || 'Could not save listing');
     } finally { setAddSaving(false); }
   }
 
@@ -300,7 +318,7 @@ export default function VendorDashboard() {
           </label>
           {photoPreview && <img src={photoPreview} alt="preview" style={{ width: '120px', height: '150px', objectFit: 'cover', borderRadius: '8px' }} />}
           <button type="submit" disabled={addSaving} className="btn-dark">
-            {addSaving ? 'Saving...' : 'Save listing →'}
+            {addSaving ? (photoFile ? 'Uploading photo...' : 'Saving...') : 'Save listing →'}
           </button>
         </form>
       )}
