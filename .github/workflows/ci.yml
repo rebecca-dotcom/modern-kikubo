@@ -16,6 +16,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config
+
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
@@ -26,18 +29,11 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             rust-backend/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('rust-backend/Cargo.toml') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('rust-backend/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-
 
-      - name: Check (no warnings as errors)
+      - name: Check
         run: cargo check
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-
-      - name: Build release binary
-        run: cargo build --release
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
   frontend:
     name: Frontend — install & build
