@@ -1,26 +1,7 @@
-// routes/payments.rs — Pesapal v3 payment integration (Rust)
-//
-// Three-step flow:
-//   1. POST /api/payments/initiate
-//      Buyer triggers checkout → we save an Order → authenticate with Pesapal
-//      → submit the order → Pesapal returns a redirect_url for their hosted
-//      Mobile Money checkout page (MTN or Airtel Uganda).
-//
-//   2. Browser redirect
-//      Buyer is forwarded to Pesapal's page and completes payment.
-//
-//   3. GET /api/payments/verify/:tracking_id
-//      Frontend calls this after Pesapal redirects back to /payment/callback.
-//      We ask Pesapal for the definitive status and update Order + Payment records.
-//
-// All outbound HTTP calls use reqwest with async/await.
-// The Pesapal access token and IPN id are cached in Mutex<Option<_>>
-// shared across requests within the same process.
-
 use actix_web::{web, HttpResponse};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
-use sqlx::PgPool;
+use sqlx::{PgPool, Row};
 use std::sync::Mutex;
 use uuid::Uuid;
 
@@ -33,10 +14,6 @@ use crate::{
 
 const PESAPAL_BASE: &str = "https://cybqa.pesapal.com/pesapalv3/api";
 
-// ── Token cache ───────────────────────────────────────────────────────────────
-
-/// Cached Pesapal access token to avoid re-authenticating on every request.
-/// A multi-instance deployment would store this in Redis instead.
 struct CachedToken {
     token:  String,
     expiry: chrono::DateTime<chrono::Utc>,
@@ -44,8 +21,6 @@ struct CachedToken {
 
 static TOKEN_CACHE: Mutex<Option<CachedToken>> = Mutex::new(None);
 static IPN_ID:      Mutex<Option<String>>      = Mutex::new(None);
-
-// ── Pesapal response shapes ───────────────────────────────────────────────────
 
 #[derive(Deserialize)]
 struct TokenResponse {
@@ -70,8 +45,6 @@ struct StatusResponse {
     payment_status_description: String,
 }
 
-// ── Pesapal request shapes ────────────────────────────────────────────────────
-
 #[derive(Serialize)]
 struct OrderRequest<'a> {
     id:               &'a str,
@@ -91,10 +64,6 @@ struct BillingAddress {
     last_name:     String,
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-/// Returns a valid Pesapal access token, refreshing if expired.
-/// Tokens last ~5 minutes; we subtract 60 s as a safety buffer.
 async fn get_token(settings: &Settings) -> Result<String, AppError> {
     {
         let cache = TOKEN_CACHE.lock().unwrap();
@@ -124,9 +93,6 @@ async fn get_token(settings: &Settings) -> Result<String, AppError> {
     Ok(resp.token)
 }
 
-/// Registers the payment callback URL with Pesapal as an IPN endpoint.
-/// The returned ipn_id is included in every order submission.
-/// Cached after the first call — the same URL is reused across all orders.
 async fn get_ipn_id(token: &str, settings: &Settings) -> Result<String, AppError> {
     {
         let cache = IPN_ID.lock().unwrap();
@@ -151,51 +117,54 @@ async fn get_ipn_id(token: &str, settings: &Settings) -> Result<String, AppError
     Ok(resp.ipn_id)
 }
 
-// ── Route handlers ────────────────────────────────────────────────────────────
-
-/// POST /api/payments/initiate
-/// Step 1: Creates the Order + OrderItems, then submits to Pesapal.
-/// Returns redirect_url so the React frontend can send the buyer to checkout.
 pub async fn initiate(
     pool:     web::Data<PgPool>,
     settings: web::Data<Settings>,
     auth:     AuthUser,
     body:     web::Json<CreateOrderInput>,
 ) -> Result<HttpResponse, AppError> {
-    // Create the Order record first so we have an id to pass to Pesapal.
     let order_id = Uuid::new_v4().to_string();
-    sqlx::query!(
+    sqlx::query(
         r#"INSERT INTO "Order" (id, "buyerId", "vendorId", "totalAmount", "deliveryAddress", status)
            VALUES ($1, $2, $3, $4, $5, 'PENDING'::"OrderStatus")"#,
-        order_id, auth.id, body.vendor_id, body.amount, body.delivery_address,
     )
+    .bind(&order_id)
+    .bind(&auth.id)
+    .bind(&body.vendor_id)
+    .bind(body.amount)
+    .bind(&body.delivery_address)
     .execute(pool.as_ref()).await?;
 
-    // Insert each cart item as an OrderItem row linked to this order.
     for item in &body.items {
         let item_id = Uuid::new_v4().to_string();
-        sqlx::query!(
+        sqlx::query(
             r#"INSERT INTO "OrderItem" (id, "orderId", "productId", quantity, price)
                VALUES ($1, $2, $3, $4, $5)"#,
-            item_id, order_id, item.product_id, item.quantity, item.price,
         )
+        .bind(&item_id)
+        .bind(&order_id)
+        .bind(&item.product_id)
+        .bind(item.quantity)
+        .bind(item.price)
         .execute(pool.as_ref()).await?;
     }
 
-    // Fetch buyer name and email for the billing address Pesapal requires.
-    let buyer = sqlx::query!(
-        r#"SELECT name, email FROM "User" WHERE id = $1"#, auth.id
+    let buyer = sqlx::query(
+        r#"SELECT name, email FROM "User" WHERE id = $1"#,
     )
+    .bind(&auth.id)
     .fetch_one(pool.as_ref()).await?;
+
+    let buyer_name: String  = buyer.get("name");
+    let buyer_email: String = buyer.get("email");
 
     let token  = get_token(&settings).await?;
     let ipn_id = get_ipn_id(&token, &settings).await?;
 
-    let parts: Vec<&str> = buyer.name.splitn(2, ' ').collect();
+    let parts: Vec<&str> = buyer_name.splitn(2, ' ').collect();
     let first_name = parts.first().unwrap_or(&"Buyer").to_string();
     let last_name  = parts.get(1).unwrap_or(&"").to_string();
 
-    // Submit the order to Pesapal's sandbox endpoint.
     let pesapal = Client::new()
         .post(format!("{}/Transactions/SubmitOrderRequest", PESAPAL_BASE))
         .header("Authorization", format!("Bearer {}", token))
@@ -210,7 +179,7 @@ pub async fn initiate(
             notification_id: ipn_id,
             billing_address: BillingAddress {
                 phone_number:  body.phone.clone(),
-                email_address: buyer.email,
+                email_address: buyer_email,
                 first_name,
                 last_name,
             },
@@ -218,10 +187,8 @@ pub async fn initiate(
         .send().await.map_err(|e| AppError::Internal(e.to_string()))?
         .json::<OrderResponse>().await.map_err(|e| AppError::Internal(e.to_string()))?;
 
-    // Record the payment as PENDING with Pesapal's tracking id for later verification.
     let method = if body.network.to_uppercase() == "AIRTEL" { "AIRTEL" } else { "MTN" };
     let pay_id = Uuid::new_v4().to_string();
-    // Uses query() (non-macro) — SQLx macro can't map Rust &str → Postgres "PayMethod" enum.
     sqlx::query(
         r#"INSERT INTO "Payment" (id, "orderId", amount, method, status, reference)
            VALUES ($1, $2, $3, $4::"PayMethod", 'PENDING'::"PayStatus", $5)"#,
@@ -239,9 +206,6 @@ pub async fn initiate(
     })))
 }
 
-/// GET /api/payments/verify/:tracking_id
-/// Step 3: Queries Pesapal for the definitive transaction status and updates
-/// the Order and Payment records accordingly.
 pub async fn verify(
     pool:     web::Data<PgPool>,
     settings: web::Data<Settings>,
@@ -263,28 +227,29 @@ pub async fn verify(
 
     match status.payment_status_description.as_str() {
         "Completed" => {
-            // Mark payment successful and promote order to PAID.
-            sqlx::query!(
+            sqlx::query(
                 r#"UPDATE "Payment" SET status = 'SUCCESS'::"PayStatus" WHERE reference = $1"#,
-                tracking_id
-            ).execute(pool.as_ref()).await?;
+            )
+            .bind(&tracking_id)
+            .execute(pool.as_ref()).await?;
 
-            sqlx::query!(
+            sqlx::query(
                 r#"UPDATE "Order" SET status = 'PAID'::"OrderStatus"
                    WHERE id = (SELECT "orderId" FROM "Payment" WHERE reference = $1)"#,
-                tracking_id
-            ).execute(pool.as_ref()).await?;
+            )
+            .bind(&tracking_id)
+            .execute(pool.as_ref()).await?;
 
             Ok(HttpResponse::Ok().json(serde_json::json!({ "status": "successful" })))
         }
         "Failed" => {
-            sqlx::query!(
+            sqlx::query(
                 r#"UPDATE "Payment" SET status = 'FAILED'::"PayStatus" WHERE reference = $1"#,
-                tracking_id
-            ).execute(pool.as_ref()).await?;
+            )
+            .bind(&tracking_id)
+            .execute(pool.as_ref()).await?;
             Ok(HttpResponse::Ok().json(serde_json::json!({ "status": "failed" })))
         }
-        // Any other state means payment is still in progress.
         _ => Ok(HttpResponse::Ok().json(serde_json::json!({ "status": "pending" }))),
     }
 }
