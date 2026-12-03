@@ -31,9 +31,13 @@ jobs:
 
       - name: Check (no warnings as errors)
         run: cargo check
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
       - name: Build release binary
         run: cargo build --release
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
   frontend:
     name: Frontend — install & build
