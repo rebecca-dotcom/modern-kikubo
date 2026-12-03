@@ -35,6 +35,10 @@ pub struct Settings {
 
     /// Cloudinary upload preset (unsigned uploads).
     pub cloudinary_upload_preset: String,
+
+    /// Gmail credentials for sending order notification emails.
+    pub smtp_user: String,
+    pub smtp_pass: String,
 }
 
 impl Settings {
@@ -64,6 +68,8 @@ impl Settings {
             cloudinary_api_key:      std::env::var("CLOUDINARY_API_KEY").unwrap_or_default(),
             cloudinary_api_secret:   std::env::var("CLOUDINARY_API_SECRET").unwrap_or_default(),
             cloudinary_upload_preset: std::env::var("CLOUDINARY_UPLOAD_PRESET").unwrap_or_default(),
+            smtp_user: std::env::var("GMAIL_USER").unwrap_or_default(),
+            smtp_pass: std::env::var("GMAIL_APP_PASS").unwrap_or_default(),
         })
     }
 }

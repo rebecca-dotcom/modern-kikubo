@@ -22,6 +22,7 @@ use tracing_actix_web::TracingLogger;
 
 mod config;
 mod db;
+mod email;
 mod errors;
 mod middleware;
 mod models;
