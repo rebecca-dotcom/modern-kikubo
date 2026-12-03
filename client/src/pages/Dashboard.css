@@ -78,15 +78,15 @@
 .listings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1.25rem; margin-bottom: 1rem; }
 .listing-card { background: #fff; border: 1px solid #eee; border-radius: 10px; overflow: hidden; transition: box-shadow 0.15s; }
 .listing-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.10); }
-.listing-no-photo { background: #f0f0f0; display: flex; align-items: center; justify-content: center; color: #aaa; font-size: 0.85rem; height: 160px; }
+.listing-no-photo { background: #f0f0f0; display: flex; align-items: center; justify-content: center; color: #aaa; font-size: 0.85rem; height: 200px; }
 .btn-delete { margin-top: 0.5rem; width: 100%; background: none; border: 1.5px solid #e00; color: #e00; border-radius: 6px; padding: 0.35rem; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
 .btn-delete:hover { background: #e00; color: #fff; }
 .btn-delete:disabled { opacity: 0.5; cursor: not-allowed; }
 .listing-img { width: 100%; height: 200px; object-fit: cover; }
-.listing-info { padding: 0.75rem; }
+.listing-info { padding: 0.85rem; }
 .listing-title { font-weight: 700; font-size: 0.9rem; margin: 0 0 4px; }
 .listing-meta { font-size: 0.75rem; color: #888; margin: 0 0 4px; }
-.listing-price { font-size: 0.9rem; font-weight: 700; color: #2F7D5B; margin: 0; }
+.listing-price { font-size: 0.9rem; font-weight: 700; color: #2F7D5B; margin: 4px 0 6px; }
 
 .order-card { background: #fff; border: 1px solid #eee; border-radius: 10px; padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 0.25rem; }
 .order-card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem; }
@@ -146,4 +146,24 @@
 }
 @media (max-width: 400px) {
   .listings-grid { grid-template-columns: 1fr 1fr; }
+}
+
+/* Recent orders empty state */
+.orders-empty-state {
+  text-align: center;
+  padding: 2.5rem 1rem;
+  background: #fafafa;
+  border: 1px dashed #ddd;
+  border-radius: 10px;
+  margin-top: 0.5rem;
+}
+.orders-empty-icon  { font-size: 2rem; display: block; margin-bottom: 0.5rem; }
+.orders-empty-title { font-weight: 700; font-size: 0.95rem; margin: 0 0 4px; color: #444; }
+.orders-empty-sub   { font-size: 0.85rem; color: #aaa; margin: 0; }
+
+/* 5. Responsive tweaks for very narrow screens */
+@media (max-width: 360px) {
+  .listings-grid { grid-template-columns: 1fr; }
+  .listing-info > div a,
+  .listing-info > div button { font-size: 0.75rem; }
 }
