@@ -444,8 +444,8 @@ export default function VendorDashboard() {
               <div className="listing-info">
                 <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', gap:'4px', marginBottom:'4px' }}>
                   <p className="listing-title" style={{ margin:0 }}>{p.title}</p>
-                  <span className={`listing-avail ${p.isAvailable ? 'avail-yes' : 'avail-no'}`}>
-                    {p.isAvailable ? 'Live' : 'Hidden'}
+                  <span className={`listing-avail ${(p.isAvailable && data.isActive) ? 'avail-yes' : 'avail-no'}`}>
+                    {(p.isAvailable && data.isActive) ? 'Live' : 'Hidden'}
                   </span>
                 </div>
                 <p className="listing-meta">{p.category} · Size {p.size || '—'} · {p.condition.replace('_', ' ')}</p>
@@ -480,7 +480,11 @@ export default function VendorDashboard() {
 
       <h2 className="dash-section-title" style={{ marginTop: '2.5rem' }}>Recent orders</h2>
       {data.orders.length === 0 ? (
-        <p className="dash-empty">No orders yet — buyers will appear here when they purchase your items.</p>
+        <div className="orders-empty-state">
+          <span className="orders-empty-icon">📭</span>
+          <p className="orders-empty-title">No orders yet</p>
+          <p className="orders-empty-sub">When buyers purchase your items, their orders will appear here.</p>
+        </div>
       ) : (
         <div className="orders-list">
           {data.orders.slice(0, 10).map((o) => (
