@@ -9,7 +9,7 @@ export default function BuyerDashboard() {
   const [orders, setOrders] = useState(null);
 
   useEffect(() => {
-    api.get('/orders/my').then(r => setOrders(r.data)).catch(() => setOrders([]));
+    api.get('/orders').then(r => setOrders(Array.isArray(r.data) ? r.data : [])).catch(() => setOrders([]));
   }, []);
 
   if (!orders) return <DashboardLayout title="My Orders"><p className="dash-loading">Loading your orders...</p></DashboardLayout>;

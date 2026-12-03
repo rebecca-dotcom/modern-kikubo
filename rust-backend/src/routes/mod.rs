@@ -39,8 +39,9 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
 
         // Vendor profiles and stats
         .service(web::scope("/api/vendors")
-            .route("/me",   web::get().to(vendors::my_profile))
-            .route("/{id}", web::get().to(vendors::get_vendor)))
+            .route("/register", web::post().to(vendors::create_shop))
+            .route("/me",       web::get().to(vendors::my_profile))
+            .route("/{id}",     web::get().to(vendors::get_vendor)))
 
         // Admin dashboard
         .service(web::scope("/api/admin")

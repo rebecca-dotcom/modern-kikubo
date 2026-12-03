@@ -27,6 +27,15 @@ pub struct Subscription {
     pub paid_at:    NaiveDateTime,
 }
 
+/// Request body for POST /api/vendors/register
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateShopInput {
+    pub shop_name:   String,
+    pub location:    String,
+    pub description: Option<String>,
+}
+
 /// Request body for POST /api/subscriptions/pay
 #[derive(Debug, Deserialize)]
 pub struct SubscriptionPayInput {

@@ -153,10 +153,7 @@ export default function VendorDashboard() {
     e.preventDefault();
     setAddSaving(true); setAddErr('');
     try {
-      const formData = new FormData();
-      Object.entries(product).forEach(([k, v]) => formData.append(k, v));
-      if (photoFile) formData.append('photo', photoFile);
-      await api.post('/products', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+      await api.post('/products', { ...product, price: Number(product.price), photos: [] });
       setProduct(EMPTY_PRODUCT);
       setPhotoFile(null);
       setPhotoPreview('');
