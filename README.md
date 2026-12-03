@@ -33,7 +33,7 @@ Interactive low-fidelity wireframes covering all five key screens:
 | **Mobile Money payment** | MTN MoMo & Airtel Money checkout via Pesapal API |
 | **Vendor subscriptions** | Monthly / Quarterly / Yearly plans paid via MoMo to activate a vendor shop |
 | **Boda delivery tracking** | Admin assigns a rider to a paid order; rider updates status (Picked Up → Delivered) |
-| **Email notifications** | Vendor emailed on new order; buyer emailed when order is picked up and delivered |
+| **Email notifications** | Buyer emailed on order confirmation and payment confirmation; vendor emailed on every new order |
 | **Search & browse** | Search across all categories or filter within Women / Men / Children / Sports |
 | **Admin dashboard** | Manage vendors, orders, riders, and subscriptions with an SVG bar chart overview |
 | **Real-time backend** | WebSocket endpoint for live order status updates (actix-ws) |
@@ -69,7 +69,7 @@ Interactive low-fidelity wireframes covering all five key screens:
 
 ### Services
 - **Cloudinary** — product photo storage
-- **Gmail** (via Nodemailer on the frontend side) — transactional email
+- **Gmail** via lettre 0.11 (Rust SMTP crate, in the backend) — transactional email
 - **Pesapal** — MoMo payment processing
 - **Render** — backend deployment (Docker)
 
@@ -192,31 +192,44 @@ cd client && npm install && npm run dev
 | POST | `/api/auth/register` | — | Register a new user |
 | POST | `/api/auth/login` | — | Login, returns JWT |
 | GET | `/api/auth/me` | JWT | Current user profile |
-| GET | `/api/products` | — | List products (`?category=&search=`) |
+| GET | `/api/products` | — | List products (`?search=&category=&min_price=&max_price=`) |
 | GET | `/api/products/:id` | — | Single product detail |
 | POST | `/api/products` | VENDOR | Create a listing |
+| PATCH | `/api/products/:id` | VENDOR/ADMIN | Edit a listing |
 | DELETE | `/api/products/:id` | VENDOR/ADMIN | Delete a listing |
-| GET | `/api/vendors/me` | VENDOR | Own shop + subscription |
+| POST | `/api/vendors/register` | VENDOR | Create a shop |
+| GET | `/api/vendors/me` | VENDOR | Own shop + listings + orders |
 | GET | `/api/vendors/:id` | — | Public vendor profile |
 | POST | `/api/orders` | BUYER | Place an order |
 | GET | `/api/orders` | JWT | Order list (filtered by role) |
-| PATCH | `/api/orders/:id/status` | VENDOR/BODA/ADMIN | Update order status |
+| PATCH | `/api/orders/:id` | VENDOR/BODA/ADMIN/BUYER | Update order status (buyers can cancel PENDING only) |
 | POST | `/api/subscriptions/pay` | VENDOR | Pay for a subscription plan |
 | POST | `/api/payments/initiate` | BUYER | Start Pesapal MoMo payment |
-| GET | `/api/payments/verify` | — | Pesapal IPN callback |
+| GET | `/api/payments/verify/:id` | JWT | Verify Pesapal payment status |
 | GET | `/api/delivery/orders` | BODA | Rider's delivery queue |
-| PATCH | `/api/delivery/:id/status` | BODA | Update delivery status |
+| PATCH | `/api/delivery/orders/:id` | BODA | Update delivery status (Picked Up / Delivered) |
 | GET | `/api/admin/stats` | ADMIN | Platform stats |
 | GET | `/api/admin/users` | ADMIN | All users |
 | GET | `/api/admin/orders` | ADMIN | All orders |
+| GET | `/api/admin/vendors` | ADMIN | All vendors with user info |
+| PATCH | `/api/admin/vendors/:id/activate` | ADMIN | Activate / deactivate a vendor |
+| GET | `/api/admin/bodas` | ADMIN | All boda riders |
+| GET | `/api/admin/subscriptions` | ADMIN | All subscriptions |
+| PATCH | `/api/delivery/:id/assign` | ADMIN | Assign a boda rider to an order |
 | GET | `/api/ws` | — | WebSocket endpoint (real-time) |
 
 ---
 
 ## Running Tests
 
+**Rust integration tests** (require a local PostgreSQL database):
 ```bash
-# Start the Rust backend first (cargo run in rust-backend/)
+cd rust-backend
+cargo test -- --test-threads=1
+```
+
+**Python smoke tests** (require the backend to be running):
+```bash
 pip install -r scripts/requirements.txt
 pytest tests/test_api.py -v
 ```
@@ -253,7 +266,8 @@ CLOUDINARY_API_SECRET
 - [x] Rust/Actix-web backend
 - [x] WebSocket real-time backend
 - [x] Python analytics & test suite
-- [ ] Deploy Rust backend to Render
+- [x] Edit listing, cancel order, full admin & delivery management
+- [x] Deploy Rust backend to Render
 - [ ] Product ratings and reviews after delivery
 - [ ] Subscription renewal reminder emails
 - [ ] Mobile responsiveness polish
