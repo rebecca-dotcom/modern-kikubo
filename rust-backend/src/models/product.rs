@@ -26,8 +26,20 @@ pub struct CreateProductInput {
     pub title:       String,
     pub description: Option<String>,
     pub price:       i32,
-    pub category:    String,   // "WOMEN" | "MEN" | "CHILDREN" | "SPORTS"
+    pub category:    String,
     pub size:        Option<String>,
-    pub condition:   String,   // "NEW" | "LIKE_NEW" | "GOOD" | "FAIR"
+    pub condition:   String,
     pub photos:      Vec<String>,
+}
+
+/// Request body for PATCH /api/products/:id — all fields optional
+#[derive(Debug, Deserialize)]
+pub struct UpdateProductInput {
+    pub title:       Option<String>,
+    pub description: Option<String>,
+    pub price:       Option<i32>,
+    pub category:    Option<String>,
+    pub size:        Option<String>,
+    pub condition:   Option<String>,
+    pub photos:      Option<Vec<String>>,
 }

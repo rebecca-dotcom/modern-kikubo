@@ -7,6 +7,19 @@ const STATUS_COLOR = { PENDING:'#c07000', PAID:'#2F7D5B', PREPARING:'#1a6b3a', P
 
 export default function BuyerDashboard() {
   const [orders, setOrders] = useState(null);
+  const [cancelling, setCancelling] = useState(null);
+
+  async function cancelOrder(id) {
+    if (!window.confirm('Cancel this order?')) return;
+    setCancelling(id);
+    try {
+      await api.patch(`/orders/${id}`, { status: 'CANCELLED' });
+      const r = await api.get('/orders');
+      setOrders(Array.isArray(r.data) ? r.data : []);
+    } catch (e) {
+      alert(e.response?.data?.error || 'Could not cancel order');
+    } finally { setCancelling(null); }
+  }
 
   useEffect(() => {
     api.get('/orders').then(r => setOrders(Array.isArray(r.data) ? r.data : [])).catch(() => setOrders([]));
@@ -48,6 +61,16 @@ export default function BuyerDashboard() {
                 <div className="order-boda">
                   🛵 Rider: <strong>{o.boda.user?.name}</strong> · {o.boda.plateNo}
                 </div>
+              )}
+              {o.status === 'PENDING' && (
+                <button
+                  onClick={() => cancelOrder(o.id)}
+                  disabled={cancelling === o.id}
+                  style={{ marginTop:'0.5rem', padding:'0.35rem 0.9rem', borderRadius:'6px',
+                           border:'1px solid #c00', background:'#fff', color:'#c00',
+                           cursor:'pointer', fontSize:'0.82rem', fontWeight:600 }}>
+                  {cancelling === o.id ? 'Cancelling...' : 'Cancel order'}
+                </button>
               )}
             </div>
           ))}

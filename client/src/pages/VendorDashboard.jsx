@@ -110,6 +110,9 @@ export default function VendorDashboard() {
   const [addErr, setAddErr]       = useState('');
   const [addSaving, setAddSaving] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  const [editProduct, setEditProduct] = useState(null);  // null | product object
+  const [editSaving, setEditSaving]   = useState(false);
+  const [editErr, setEditErr]         = useState('');
   const [showSubscribe, setShowSubscribe] = useState(false);
 
   function load() {
@@ -147,6 +150,31 @@ export default function VendorDashboard() {
     } catch (e) {
       alert('Could not delete listing');
     } finally { setDeletingId(null); }
+  }
+
+  async function saveEdit(e) {
+    e.preventDefault();
+    setEditSaving(true); setEditErr('');
+    try {
+      let photos = editProduct.photos;
+      if (editProduct._newFile) {
+        const url = await uploadToCloudinary(editProduct._newFile);
+        photos = [url];
+      }
+      await api.patch(`/products/${editProduct.id}`, {
+        title:       editProduct.title,
+        description: editProduct.description,
+        price:       Number(editProduct.price),
+        category:    editProduct.category,
+        size:        editProduct.size,
+        condition:   editProduct.condition,
+        photos,
+      });
+      setEditProduct(null);
+      load();
+    } catch (e) {
+      setEditErr(e.response?.data?.message || e.message || 'Could not save changes');
+    } finally { setEditSaving(false); }
   }
 
   async function uploadToCloudinary(file) {
@@ -214,6 +242,70 @@ export default function VendorDashboard() {
         onClose={() => setShowSubscribe(false)}
         onSuccess={() => { setShowSubscribe(false); load(); }}
       />
+    )}
+    {editProduct && (
+      <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.5)', display:'flex',
+                    alignItems:'center', justifyContent:'center', zIndex:1000, padding:'1rem' }}>
+        <div style={{ background:'#fff', borderRadius:'12px', padding:'2rem', width:'100%',
+                      maxWidth:'480px', maxHeight:'90vh', overflowY:'auto', position:'relative' }}>
+          <button onClick={() => setEditProduct(null)}
+            style={{ position:'absolute', top:'1rem', right:'1rem', background:'none',
+                     border:'none', fontSize:'1.2rem', cursor:'pointer' }}>✕</button>
+          <h2 style={{ margin:'0 0 1.5rem' }}>Edit listing</h2>
+          <form onSubmit={saveEdit} className="shop-setup-form">
+            {editErr && <p className="form-error">{editErr}</p>}
+            <label>Title
+              <input required value={editProduct.title}
+                onChange={e => setEditProduct({ ...editProduct, title: e.target.value })} />
+            </label>
+            <label>Description
+              <textarea rows={2} value={editProduct.description || ''}
+                onChange={e => setEditProduct({ ...editProduct, description: e.target.value })} />
+            </label>
+            <div className="form-row">
+              <label>Price (UGX)
+                <input required type="number" min="1000" value={editProduct.price}
+                  onChange={e => setEditProduct({ ...editProduct, price: e.target.value })} />
+              </label>
+              <label>Size
+                <input value={editProduct.size || ''}
+                  onChange={e => setEditProduct({ ...editProduct, size: e.target.value })} />
+              </label>
+            </div>
+            <div className="form-row">
+              <label>Category
+                <select value={editProduct.category}
+                  onChange={e => setEditProduct({ ...editProduct, category: e.target.value })}>
+                  <option value="WOMEN">Women</option>
+                  <option value="MEN">Men</option>
+                  <option value="CHILDREN">Children</option>
+                  <option value="SPORTS">Sports</option>
+                </select>
+              </label>
+              <label>Condition
+                <select value={editProduct.condition}
+                  onChange={e => setEditProduct({ ...editProduct, condition: e.target.value })}>
+                  <option value="NEW">New</option>
+                  <option value="LIKE_NEW">Like New</option>
+                  <option value="GOOD">Good</option>
+                  <option value="FAIR">Fair</option>
+                </select>
+              </label>
+            </div>
+            <label>Replace photo (optional)
+              <input type="file" accept="image/*"
+                onChange={e => setEditProduct({ ...editProduct, _newFile: e.target.files[0] || null })} />
+            </label>
+            {editProduct.photos?.[0] && !editProduct._newFile && (
+              <img src={editProduct.photos[0]} alt="current"
+                style={{ width:'80px', height:'100px', objectFit:'cover', borderRadius:'6px' }} />
+            )}
+            <button type="submit" disabled={editSaving} className="btn-dark">
+              {editSaving ? 'Saving...' : 'Save changes →'}
+            </button>
+          </form>
+        </div>
+      </div>
     )}
     <div className="dashboard">
       <div className="dash-header">
@@ -336,13 +428,21 @@ export default function VendorDashboard() {
                 <p className="listing-title">{p.title}</p>
                 <p className="listing-meta">{p.category} · {p.size} · {p.condition}</p>
                 <p className="listing-price">UGX {p.price.toLocaleString()}</p>
-                <button
-                  className="btn-delete"
-                  onClick={() => deleteListing(p.id)}
-                  disabled={deletingId === p.id}
-                >
-                  {deletingId === p.id ? 'Deleting...' : 'Delete'}
-                </button>
+                <div style={{ display:'flex', gap:'0.4rem', marginTop:'0.5rem' }}>
+                  <button
+                    style={{ flex:1, padding:'0.35rem 0', borderRadius:'6px',
+                             border:'1px solid #2F7D5B', background:'#fff',
+                             color:'#2F7D5B', cursor:'pointer', fontSize:'0.8rem', fontWeight:600 }}
+                    onClick={() => setEditProduct({ ...p, _newFile: null })}
+                  >Edit</button>
+                  <button
+                    className="btn-delete" style={{ flex:1 }}
+                    onClick={() => deleteListing(p.id)}
+                    disabled={deletingId === p.id}
+                  >
+                    {deletingId === p.id ? 'Deleting...' : 'Delete'}
+                  </button>
+                </div>
               </div>
             </div>
           ))}

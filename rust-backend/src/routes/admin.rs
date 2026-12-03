@@ -1,8 +1,13 @@
 use actix_web::{web, HttpResponse};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Row};
 
 use crate::{errors::AppError, middleware::auth::AuthUser};
+
+#[derive(Deserialize)]
+pub struct ActivateBody {
+    pub is_active: bool,
+}
 
 #[derive(Serialize)]
 struct DashboardStats {
@@ -68,6 +73,115 @@ pub async fn list_users(
     .collect::<Vec<_>>();
 
     Ok(HttpResponse::Ok().json(users))
+}
+
+pub async fn list_vendors(
+    pool: web::Data<PgPool>,
+    auth: AuthUser,
+) -> Result<HttpResponse, AppError> {
+    if auth.role != "ADMIN" { return Err(AppError::Forbidden); }
+
+    let vendors = sqlx::query(r#"
+        SELECT v.id, v."shopName", v.location, v.description, v."isActive",
+               u.name as user_name, u.email as user_email, u.phone as user_phone
+        FROM "Vendor" v JOIN "User" u ON u.id = v."userId"
+        ORDER BY v."createdAt" DESC
+    "#)
+    .fetch_all(pool.as_ref()).await?
+    .into_iter()
+    .map(|r| serde_json::json!({
+        "id":       r.get::<String, _>("id"),
+        "shopName": r.get::<String, _>("shopName"),
+        "location": r.get::<String, _>("location"),
+        "isActive": r.get::<bool, _>("isActive"),
+        "user": {
+            "name":  r.get::<String, _>("user_name"),
+            "email": r.get::<String, _>("user_email"),
+            "phone": r.get::<Option<String>, _>("user_phone"),
+        },
+    }))
+    .collect::<Vec<_>>();
+
+    Ok(HttpResponse::Ok().json(vendors))
+}
+
+pub async fn toggle_vendor(
+    pool: web::Data<PgPool>,
+    auth: AuthUser,
+    path: web::Path<String>,
+    body: web::Json<ActivateBody>,
+) -> Result<HttpResponse, AppError> {
+    if auth.role != "ADMIN" { return Err(AppError::Forbidden); }
+    let vendor_id = path.into_inner();
+    sqlx::query(r#"UPDATE "Vendor" SET "isActive" = $1 WHERE id = $2"#)
+        .bind(body.is_active)
+        .bind(&vendor_id)
+        .execute(pool.as_ref()).await?;
+    Ok(HttpResponse::Ok().json(serde_json::json!({ "success": true })))
+}
+
+pub async fn list_bodas(
+    pool: web::Data<PgPool>,
+    auth: AuthUser,
+) -> Result<HttpResponse, AppError> {
+    if auth.role != "ADMIN" { return Err(AppError::Forbidden); }
+
+    let bodas = sqlx::query(r#"
+        SELECT b.id, b."plateNo", b."isActive",
+               u.name as user_name, u.phone as user_phone
+        FROM "Boda" b JOIN "User" u ON u.id = b."userId"
+        ORDER BY b."createdAt" DESC
+    "#)
+    .fetch_all(pool.as_ref()).await?
+    .into_iter()
+    .map(|r| serde_json::json!({
+        "id":       r.get::<String, _>("id"),
+        "plateNo":  r.get::<String, _>("plateNo"),
+        "isActive": r.get::<bool, _>("isActive"),
+        "user": {
+            "name":  r.get::<String, _>("user_name"),
+            "phone": r.get::<Option<String>, _>("user_phone"),
+        },
+    }))
+    .collect::<Vec<_>>();
+
+    Ok(HttpResponse::Ok().json(bodas))
+}
+
+pub async fn list_subscriptions(
+    pool: web::Data<PgPool>,
+    auth: AuthUser,
+) -> Result<HttpResponse, AppError> {
+    if auth.role != "ADMIN" { return Err(AppError::Forbidden); }
+
+    let subs = sqlx::query(r#"
+        SELECT s.id, s.plan::text as plan, s.status::text as status,
+               s.amount, s."expiresAt",
+               v."shopName", u.name as user_name, u.email as user_email
+        FROM "Subscription" s
+        JOIN "Vendor" v ON v.id = s."vendorId"
+        JOIN "User"   u ON u.id = v."userId"
+        ORDER BY s."createdAt" DESC
+    "#)
+    .fetch_all(pool.as_ref()).await?
+    .into_iter()
+    .map(|r| serde_json::json!({
+        "id":        r.get::<String, _>("id"),
+        "plan":      r.get::<Option<String>, _>("plan").unwrap_or_default(),
+        "status":    r.get::<Option<String>, _>("status").unwrap_or_default(),
+        "amount":    r.get::<i32, _>("amount"),
+        "expiresAt": r.get::<Option<chrono::NaiveDateTime>, _>("expiresAt"),
+        "vendor": {
+            "shopName": r.get::<String, _>("shopName"),
+            "user": {
+                "name":  r.get::<String, _>("user_name"),
+                "email": r.get::<String, _>("user_email"),
+            },
+        },
+    }))
+    .collect::<Vec<_>>();
+
+    Ok(HttpResponse::Ok().json(subs))
 }
 
 pub async fn list_orders(
