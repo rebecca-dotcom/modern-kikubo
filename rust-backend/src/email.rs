@@ -110,6 +110,69 @@ pub async fn send_payment_confirmed(
     let _ = mailer.send(email).await;
 }
 
+pub async fn send_vendor_new_order(
+    settings: &Settings,
+    vendor_email: &str,
+    vendor_name: &str,
+    order_id: &str,
+    buyer_name: &str,
+    amount: i32,
+    items: &[String],
+    delivery_address: &str,
+) {
+    if settings.smtp_user.is_empty() || settings.smtp_pass.is_empty() {
+        return;
+    }
+
+    let items_html = items
+        .iter()
+        .map(|i| format!("<li>{}</li>", i))
+        .collect::<Vec<_>>()
+        .join("");
+
+    let body = format!(
+        r#"<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px">
+  <h2 style="color:#2F7D5B">New Order Received!</h2>
+  <p>Hi {vendor_name}, you have a new order on <strong>Modern Kikubo</strong>.</p>
+  <table style="width:100%;border-collapse:collapse;margin:16px 0">
+    <tr><td style="padding:8px 0;color:#666">Order ID</td><td style="padding:8px 0;font-weight:600">#{short_id}</td></tr>
+    <tr><td style="padding:8px 0;color:#666">Buyer</td><td style="padding:8px 0">{buyer_name}</td></tr>
+    <tr><td style="padding:8px 0;color:#666">Items</td><td style="padding:8px 0"><ul style="margin:0;padding-left:16px">{items_html}</ul></td></tr>
+    <tr><td style="padding:8px 0;color:#666">Total</td><td style="padding:8px 0;font-weight:600;color:#2F7D5B">UGX {amount}</td></tr>
+    <tr><td style="padding:8px 0;color:#666">Deliver to</td><td style="padding:8px 0">{delivery_address}</td></tr>
+  </table>
+  <p style="color:#555">Please prepare the item(s) for pickup. Payment will be confirmed once the buyer completes checkout.</p>
+  <p style="color:#888;font-size:12px;margin-top:32px">Modern Kikubo — Uganda's second-hand marketplace</p>
+</div>"#,
+        vendor_name = vendor_name,
+        short_id = &order_id[order_id.len().saturating_sub(6)..].to_uppercase(),
+        buyer_name = buyer_name,
+        items_html = items_html,
+        amount = amount.to_formatted_string(),
+        delivery_address = delivery_address,
+    );
+
+    let email = match Message::builder()
+        .from(format!("Modern Kikubo <{}>", settings.smtp_user).parse().unwrap())
+        .to(format!("{} <{}>", vendor_name, vendor_email).parse().unwrap())
+        .subject("New order on Modern Kikubo!")
+        .header(ContentType::TEXT_HTML)
+        .body(body)
+    {
+        Ok(m) => m,
+        Err(_) => return,
+    };
+
+    let creds = Credentials::new(settings.smtp_user.clone(), settings.smtp_pass.clone());
+
+    let mailer = match AsyncSmtpTransport::<Tokio1Executor>::starttls_relay("smtp.gmail.com") {
+        Ok(b) => b.credentials(creds).build(),
+        Err(_) => return,
+    };
+
+    let _ = mailer.send(email).await;
+}
+
 trait FormatNumber {
     fn to_formatted_string(&self) -> String;
 }

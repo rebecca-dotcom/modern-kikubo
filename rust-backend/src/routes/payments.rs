@@ -188,6 +188,13 @@ pub async fn initiate(
         .send().await.map_err(|e| AppError::Internal(e.to_string()))?
         .json::<OrderResponse>().await.map_err(|e| AppError::Internal(e.to_string()))?;
 
+    // Fetch vendor info for the notification email.
+    let vendor_row = sqlx::query(
+        r#"SELECT u.name, u.email FROM "Vendor" v JOIN "User" u ON u.id = v."userId" WHERE v.id = $1"#,
+    )
+    .bind(&body.vendor_id)
+    .fetch_optional(pool.as_ref()).await?;
+
     // Send order confirmation email (fire-and-forget — don't block the response).
     let item_titles: Vec<String> = body.items.iter()
         .map(|i| format!("{} × {}", i.quantity, i.product_id))
@@ -199,10 +206,29 @@ pub async fn initiate(
         let oid        = order_id.clone();
         let addr       = body.delivery_address.clone();
         let amt        = body.amount;
+        let titles     = item_titles.clone();
         tokio::spawn(async move {
             email::send_order_confirmation(
                 &settings_clone, &email_to, &name_clone,
-                &oid, amt, &item_titles, &addr,
+                &oid, amt, &titles, &addr,
+            ).await;
+        });
+    }
+
+    // Notify vendor of the new order (fire-and-forget).
+    if let Some(v) = vendor_row {
+        let settings_clone  = settings.as_ref().clone();
+        let vendor_name: String  = v.get("name");
+        let vendor_email: String = v.get("email");
+        let oid   = order_id.clone();
+        let buyer = buyer_name.clone();
+        let addr  = body.delivery_address.clone();
+        let amt   = body.amount;
+        let titles = item_titles.clone();
+        tokio::spawn(async move {
+            email::send_vendor_new_order(
+                &settings_clone, &vendor_email, &vendor_name,
+                &oid, &buyer, amt, &titles, &addr,
             ).await;
         });
     }
