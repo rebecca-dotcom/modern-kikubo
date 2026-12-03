@@ -6,9 +6,10 @@ import './DashboardLayout.css';
 
 const NAV = {
   VENDOR: [
-    { to: '/vendor',        label: 'Dashboard',   icon: '⊞' },
-    { to: '/vendor?tab=listings', label: 'My Listings', icon: '🛍️' },
-    { to: '/vendor?tab=orders',   label: 'Orders',      icon: '📦', notif: true },
+    { to: '/vendor',                   label: 'Dashboard',    icon: '⊞' },
+    { to: '/vendor?tab=listings',      label: 'My Listings',  icon: '🛍️' },
+    { to: '/vendor?tab=orders',        label: 'Orders',       icon: '📦', notif: true },
+    { to: '/vendor?tab=subscription',  label: 'Subscription', icon: '⭐' },
   ],
   BUYER: [
     { to: '/orders',            label: 'My Orders', icon: '📦', notif: true },

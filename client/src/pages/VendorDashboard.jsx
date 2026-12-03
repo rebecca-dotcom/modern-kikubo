@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api from '../api';
 import DashboardLayout from '../components/DashboardLayout';
 import './Dashboard.css';
@@ -114,6 +115,13 @@ export default function VendorDashboard() {
   const [editSaving, setEditSaving]   = useState(false);
   const [editErr, setEditErr]         = useState('');
   const [showSubscribe, setShowSubscribe] = useState(false);
+
+  const [searchParams] = useSearchParams();
+
+  // Auto-open subscribe modal when ?tab=subscription is in the URL
+  useEffect(() => {
+    if (searchParams.get('tab') === 'subscription') setShowSubscribe(true);
+  }, [searchParams]);
 
   function load() {
     api.get('/vendors/me')
@@ -310,17 +318,9 @@ export default function VendorDashboard() {
     <div className="dashboard">
       <div className="dash-header">
         <p className="dash-sub">{data.location}</p>
-        <div style={{ display:'flex', alignItems:'center', gap:'0.75rem' }}>
-          <span className={`status-badge ${data.isActive ? 'active' : 'inactive'}`}>
-            {data.isActive ? 'Active' : 'Subscription needed'}
-          </span>
-          {!data.isActive && (
-            <button className="btn-dark" style={{ fontSize:'0.82rem', padding:'0.4rem 0.9rem', background:'#2F7D5B' }}
-              onClick={() => setShowSubscribe(true)}>
-              Subscribe →
-            </button>
-          )}
-        </div>
+        <span className={`status-badge ${data.isActive ? 'active' : 'inactive'}`}>
+          {data.isActive ? 'Active' : 'Inactive'}
+        </span>
       </div>
 
       {(() => {
@@ -337,23 +337,27 @@ export default function VendorDashboard() {
         return (
           <div className="dash-stats">
             <div className="stat-card">
+              <span className="stat-icon">🛍️</span>
               <p className="stat-num">{data.products.length}</p>
               <p className="stat-label">Listings</p>
             </div>
             <div className="stat-card">
+              <span className="stat-icon">📦</span>
               <p className="stat-num">{data.orders.length}</p>
               <p className="stat-label">Total Orders</p>
               {pendingCount > 0 && <p className="stat-sub">{pendingCount} pending</p>}
             </div>
             <div className="stat-card">
+              <span className="stat-icon">💰</span>
               <p className={`stat-num earnings`}>
-                {earnings > 0 ? `UGX ${earnings.toLocaleString()}` : '—'}
+                UGX {earnings.toLocaleString()}
               </p>
               <p className="stat-label">Revenue (paid)</p>
             </div>
             <div className="stat-card stat-card-accent">
+              <span className="stat-icon">{isSubActive ? '✅' : '🔒'}</span>
               <p className={`stat-num ${isSubActive ? 'sub-active' : 'sub-inactive'}`}>
-                {isSubActive ? '✓ Active' : '✗ Inactive'}
+                {isSubActive ? 'Active' : 'Inactive'}
               </p>
               <p className="stat-label">Subscription</p>
               {expiryLabel && <p className="stat-sub">Expires {expiryLabel}</p>}
@@ -361,6 +365,19 @@ export default function VendorDashboard() {
           </div>
         );
       })()}
+
+      {!data.isActive && (
+        <div className="sub-alert-block">
+          <div>
+            <strong>Your shop is currently inactive</strong>
+            <p>Activate a subscription to make your listings visible to buyers.</p>
+          </div>
+          <button className="btn-dark" style={{ background:'#2F7D5B', whiteSpace:'nowrap' }}
+            onClick={() => setShowSubscribe(true)}>
+            View Subscription Plans
+          </button>
+        </div>
+      )}
 
       {/* Add listing section */}
       <div className="dash-section-header">
@@ -425,10 +442,22 @@ export default function VendorDashboard() {
                 ? <img src={p.photos[0]} alt={p.title} className="listing-img" />
                 : <div className="listing-img listing-no-photo">No photo</div>}
               <div className="listing-info">
-                <p className="listing-title">{p.title}</p>
-                <p className="listing-meta">{p.category} · {p.size} · {p.condition}</p>
+                <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', gap:'4px', marginBottom:'4px' }}>
+                  <p className="listing-title" style={{ margin:0 }}>{p.title}</p>
+                  <span className={`listing-avail ${p.isAvailable ? 'avail-yes' : 'avail-no'}`}>
+                    {p.isAvailable ? 'Live' : 'Hidden'}
+                  </span>
+                </div>
+                <p className="listing-meta">{p.category} · Size {p.size || '—'} · {p.condition.replace('_', ' ')}</p>
                 <p className="listing-price">UGX {p.price.toLocaleString()}</p>
-                <div style={{ display:'flex', gap:'0.4rem', marginTop:'0.5rem' }}>
+                <div style={{ display:'flex', gap:'0.4rem', marginTop:'0.6rem' }}>
+                  <a href={`/products/${p.id}`}
+                    style={{ flex:1, padding:'0.35rem 0', borderRadius:'6px',
+                             border:'1px solid #bbb', background:'#fff',
+                             color:'#555', fontSize:'0.8rem', fontWeight:600,
+                             textDecoration:'none', textAlign:'center', display:'block' }}>
+                    View
+                  </a>
                   <button
                     style={{ flex:1, padding:'0.35rem 0', borderRadius:'6px',
                              border:'1px solid #2F7D5B', background:'#fff',
@@ -440,7 +469,7 @@ export default function VendorDashboard() {
                     onClick={() => deleteListing(p.id)}
                     disabled={deletingId === p.id}
                   >
-                    {deletingId === p.id ? 'Deleting...' : 'Delete'}
+                    {deletingId === p.id ? '...' : 'Delete'}
                   </button>
                 </div>
               </div>
