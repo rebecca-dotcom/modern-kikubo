@@ -1,5 +1,5 @@
 use actix_web::{web, HttpResponse};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use sqlx::{PgPool, Row};
 
 use crate::{errors::AppError, middleware::auth::AuthUser};
@@ -9,15 +9,7 @@ pub struct ActivateBody {
     pub is_active: bool,
 }
 
-#[derive(Serialize)]
-struct DashboardStats {
-    vendors:     i64,
-    buyers:      i64,
-    listings:    i64,
-    orders:      i64,
-    active_subs: i64,
-}
-
+// ── 1. Platform stats ────────────────────────────────────────────────────────
 pub async fn stats(
     pool: web::Data<PgPool>,
     auth: AuthUser,
@@ -26,28 +18,80 @@ pub async fn stats(
         return Err(AppError::Forbidden);
     }
 
-    let (vendors, buyers, listings, orders, active_subs) = tokio::try_join!(
-        sqlx::query_scalar::<_, i64>(r#"SELECT COUNT(*) FROM "User" WHERE role = 'VENDOR'::"Role""#)
-            .fetch_one(pool.as_ref()),
-        sqlx::query_scalar::<_, i64>(r#"SELECT COUNT(*) FROM "User" WHERE role = 'BUYER'::"Role""#)
-            .fetch_one(pool.as_ref()),
-        sqlx::query_scalar::<_, i64>(r#"SELECT COUNT(*) FROM "Product" WHERE "isAvailable" = true"#)
-            .fetch_one(pool.as_ref()),
-        sqlx::query_scalar::<_, i64>(r#"SELECT COUNT(*) FROM "Order""#)
-            .fetch_one(pool.as_ref()),
-        sqlx::query_scalar::<_, i64>(r#"SELECT COUNT(*) FROM "Subscription" WHERE status = 'ACTIVE'::"SubStatus""#)
-            .fetch_one(pool.as_ref()),
-    )?;
+    let total_users = sqlx::query_scalar::<_, i64>(r#"SELECT COUNT(*) FROM "User""#)
+        .fetch_one(pool.as_ref()).await?;
+    let vendors = sqlx::query_scalar::<_, i64>(
+        r#"SELECT COUNT(*) FROM "User" WHERE role = 'VENDOR'::"Role""#)
+        .fetch_one(pool.as_ref()).await?;
+    let buyers = sqlx::query_scalar::<_, i64>(
+        r#"SELECT COUNT(*) FROM "User" WHERE role = 'BUYER'::"Role""#)
+        .fetch_one(pool.as_ref()).await?;
+    let boda_count = sqlx::query_scalar::<_, i64>(
+        r#"SELECT COUNT(*) FROM "User" WHERE role = 'BODA'::"Role""#)
+        .fetch_one(pool.as_ref()).await?;
+    let listings = sqlx::query_scalar::<_, i64>(
+        r#"SELECT COUNT(*) FROM "Product" WHERE "isAvailable" = true"#)
+        .fetch_one(pool.as_ref()).await?;
+    let orders = sqlx::query_scalar::<_, i64>(r#"SELECT COUNT(*) FROM "Order""#)
+        .fetch_one(pool.as_ref()).await?;
+    let active_subs = sqlx::query_scalar::<_, i64>(
+        r#"SELECT COUNT(*) FROM "Subscription" WHERE status = 'ACTIVE'::"SubStatus""#)
+        .fetch_one(pool.as_ref()).await?;
 
-    Ok(HttpResponse::Ok().json(DashboardStats {
-        vendors,
-        buyers,
-        listings,
-        orders,
-        active_subs,
+    // Revenue figures from Subscription table
+    let sub_revenue_total = sqlx::query_scalar::<_, Option<i64>>(
+        r#"SELECT SUM(amount)::bigint FROM "Subscription""#)
+        .fetch_one(pool.as_ref()).await?.unwrap_or(0);
+
+    let sub_revenue_monthly = sqlx::query_scalar::<_, Option<i64>>(
+        r#"SELECT SUM(amount)::bigint FROM "Subscription"
+           WHERE "paidAt" >= date_trunc('month', NOW())"#)
+        .fetch_one(pool.as_ref()).await?.unwrap_or(0);
+
+    let sub_revenue_quarterly = sqlx::query_scalar::<_, Option<i64>>(
+        r#"SELECT SUM(amount)::bigint FROM "Subscription"
+           WHERE "paidAt" >= NOW() - INTERVAL '90 days'"#)
+        .fetch_one(pool.as_ref()).await?.unwrap_or(0);
+
+    let sub_revenue_yearly = sqlx::query_scalar::<_, Option<i64>>(
+        r#"SELECT SUM(amount)::bigint FROM "Subscription"
+           WHERE "paidAt" >= NOW() - INTERVAL '365 days'"#)
+        .fetch_one(pool.as_ref()).await?.unwrap_or(0);
+
+    // Monthly revenue chart data — last 6 months
+    let monthly_chart = sqlx::query(
+        r#"SELECT TO_CHAR("paidAt", 'YYYY-MM') as month,
+                  SUM(amount)::bigint as amount
+           FROM "Subscription"
+           WHERE "paidAt" >= NOW() - INTERVAL '6 months'
+           GROUP BY TO_CHAR("paidAt", 'YYYY-MM')
+           ORDER BY month"#,
+    )
+    .fetch_all(pool.as_ref()).await?
+    .into_iter()
+    .map(|r| serde_json::json!({
+        "month":  r.get::<String, _>("month"),
+        "amount": r.get::<i64, _>("amount"),
     }))
+    .collect::<Vec<_>>();
+
+    Ok(HttpResponse::Ok().json(serde_json::json!({
+        "total_users":           total_users,
+        "vendors":               vendors,
+        "buyers":                buyers,
+        "boda_count":            boda_count,
+        "listings":              listings,
+        "orders":                orders,
+        "active_subs":           active_subs,
+        "sub_revenue_total":     sub_revenue_total,
+        "sub_revenue_monthly":   sub_revenue_monthly,
+        "sub_revenue_quarterly": sub_revenue_quarterly,
+        "sub_revenue_yearly":    sub_revenue_yearly,
+        "monthly_chart":         monthly_chart,
+    })))
 }
 
+// ── 2. Users list ────────────────────────────────────────────────────────────
 pub async fn list_users(
     pool: web::Data<PgPool>,
     auth: AuthUser,
@@ -60,8 +104,7 @@ pub async fn list_users(
         r#"SELECT id, name, email, phone, role::text as role
            FROM "User" ORDER BY "createdAt" DESC"#,
     )
-    .fetch_all(pool.as_ref())
-    .await?
+    .fetch_all(pool.as_ref()).await?
     .into_iter()
     .map(|r| serde_json::json!({
         "id":    r.get::<String, _>("id"),
@@ -75,6 +118,7 @@ pub async fn list_users(
     Ok(HttpResponse::Ok().json(users))
 }
 
+// ── 3. Vendors (with product count) ─────────────────────────────────────────
 pub async fn list_vendors(
     pool: web::Data<PgPool>,
     auth: AuthUser,
@@ -82,18 +126,24 @@ pub async fn list_vendors(
     if auth.role != "ADMIN" { return Err(AppError::Forbidden); }
 
     let vendors = sqlx::query(r#"
-        SELECT v.id, v."shopName", v.location, v.description, v."isActive",
-               u.name as user_name, u.email as user_email, u.phone as user_phone
-        FROM "Vendor" v JOIN "User" u ON u.id = v."userId"
+        SELECT v.id, v."shopName", v.location, v."isActive",
+               u.name as user_name, u.email as user_email, u.phone as user_phone,
+               COUNT(p.id)::bigint as product_count
+        FROM "Vendor" v
+        JOIN  "User"    u ON u.id = v."userId"
+        LEFT JOIN "Product" p ON p."vendorId" = v.id
+        GROUP BY v.id, v."shopName", v.location, v."isActive",
+                 u.name, u.email, u.phone, v."createdAt"
         ORDER BY v."createdAt" DESC
     "#)
     .fetch_all(pool.as_ref()).await?
     .into_iter()
     .map(|r| serde_json::json!({
-        "id":       r.get::<String, _>("id"),
-        "shopName": r.get::<String, _>("shopName"),
-        "location": r.get::<String, _>("location"),
-        "isActive": r.get::<bool, _>("isActive"),
+        "id":           r.get::<String, _>("id"),
+        "shopName":     r.get::<String, _>("shopName"),
+        "location":     r.get::<String, _>("location"),
+        "isActive":     r.get::<bool, _>("isActive"),
+        "productCount": r.get::<i64, _>("product_count"),
         "user": {
             "name":  r.get::<String, _>("user_name"),
             "email": r.get::<String, _>("user_email"),
@@ -105,6 +155,7 @@ pub async fn list_vendors(
     Ok(HttpResponse::Ok().json(vendors))
 }
 
+// ── 4. Toggle vendor active/inactive ────────────────────────────────────────
 pub async fn toggle_vendor(
     pool: web::Data<PgPool>,
     auth: AuthUser,
@@ -120,6 +171,7 @@ pub async fn toggle_vendor(
     Ok(HttpResponse::Ok().json(serde_json::json!({ "success": true })))
 }
 
+// ── 5. Boda riders ───────────────────────────────────────────────────────────
 pub async fn list_bodas(
     pool: web::Data<PgPool>,
     auth: AuthUser,
@@ -130,7 +182,7 @@ pub async fn list_bodas(
         SELECT b.id, b."plateNo", b."isActive",
                u.name as user_name, u.phone as user_phone
         FROM "Boda" b JOIN "User" u ON u.id = b."userId"
-        ORDER BY b."createdAt" DESC
+        ORDER BY b.id DESC
     "#)
     .fetch_all(pool.as_ref()).await?
     .into_iter()
@@ -148,6 +200,23 @@ pub async fn list_bodas(
     Ok(HttpResponse::Ok().json(bodas))
 }
 
+// ── 6. Toggle boda active/inactive ──────────────────────────────────────────
+pub async fn toggle_boda(
+    pool: web::Data<PgPool>,
+    auth: AuthUser,
+    path: web::Path<String>,
+    body: web::Json<ActivateBody>,
+) -> Result<HttpResponse, AppError> {
+    if auth.role != "ADMIN" { return Err(AppError::Forbidden); }
+    let boda_id = path.into_inner();
+    sqlx::query(r#"UPDATE "Boda" SET "isActive" = $1 WHERE id = $2"#)
+        .bind(body.is_active)
+        .bind(&boda_id)
+        .execute(pool.as_ref()).await?;
+    Ok(HttpResponse::Ok().json(serde_json::json!({ "success": true })))
+}
+
+// ── 7. Subscriptions (with paidAt) ──────────────────────────────────────────
 pub async fn list_subscriptions(
     pool: web::Data<PgPool>,
     auth: AuthUser,
@@ -155,21 +224,22 @@ pub async fn list_subscriptions(
     if auth.role != "ADMIN" { return Err(AppError::Forbidden); }
 
     let subs = sqlx::query(r#"
-        SELECT s.id, s.plan::text as plan, s.status::text as status,
-               s.amount, s."expiresAt",
+        SELECT s.id, s.plan, s.status::text as status,
+               s.amount, s."paidAt", s."expiresAt",
                v."shopName", u.name as user_name, u.email as user_email
         FROM "Subscription" s
         JOIN "Vendor" v ON v.id = s."vendorId"
         JOIN "User"   u ON u.id = v."userId"
-        ORDER BY s."createdAt" DESC
+        ORDER BY s."paidAt" DESC
     "#)
     .fetch_all(pool.as_ref()).await?
     .into_iter()
     .map(|r| serde_json::json!({
         "id":        r.get::<String, _>("id"),
-        "plan":      r.get::<Option<String>, _>("plan").unwrap_or_default(),
+        "plan":      r.get::<String, _>("plan"),
         "status":    r.get::<Option<String>, _>("status").unwrap_or_default(),
         "amount":    r.get::<i32, _>("amount"),
+        "paidAt":    r.get::<Option<chrono::NaiveDateTime>, _>("paidAt"),
         "expiresAt": r.get::<Option<chrono::NaiveDateTime>, _>("expiresAt"),
         "vendor": {
             "shopName": r.get::<String, _>("shopName"),
@@ -184,6 +254,7 @@ pub async fn list_subscriptions(
     Ok(HttpResponse::Ok().json(subs))
 }
 
+// ── 8. Orders (with buyer / vendor / boda / payment JOINs) ──────────────────
 pub async fn list_orders(
     pool: web::Data<PgPool>,
     auth: AuthUser,
@@ -193,32 +264,96 @@ pub async fn list_orders(
     }
 
     let orders = sqlx::query(r#"
-        SELECT id,
-               "buyerId"         as buyer_id,
-               "vendorId"        as vendor_id,
-               "bodaId"          as boda_id,
-               status::text      as status,
-               "totalAmount"     as total_amount,
-               "deliveryFee"     as delivery_fee,
-               "deliveryAddress" as delivery_address,
-               "createdAt"       as created_at
-        FROM "Order" ORDER BY "createdAt" DESC
+        SELECT o.id,
+               o.status::text      as status,
+               o."totalAmount"     as total_amount,
+               o."deliveryFee"     as delivery_fee,
+               o."deliveryAddress" as delivery_address,
+               o."createdAt"       as created_at,
+               ub.name             as buyer_name,
+               ub.email            as buyer_email,
+               v."shopName"        as vendor_shop,
+               bd."plateNo"        as boda_plate,
+               uboda.name          as boda_name,
+               pay.status::text    as pay_status,
+               pay.method::text    as pay_method,
+               pay.reference       as pay_ref
+        FROM "Order" o
+        JOIN  "User"    ub    ON ub.id    = o."buyerId"
+        JOIN  "Vendor"  v     ON v.id     = o."vendorId"
+        LEFT JOIN "Boda"    bd    ON bd.id    = o."bodaId"
+        LEFT JOIN "User"    uboda ON uboda.id = bd."userId"
+        LEFT JOIN "Payment" pay   ON pay."orderId" = o.id
+        ORDER BY o."createdAt" DESC
     "#)
-    .fetch_all(pool.as_ref())
-    .await?
+    .fetch_all(pool.as_ref()).await?
     .into_iter()
-    .map(|r| serde_json::json!({
-        "id":              r.get::<String, _>("id"),
-        "buyerId":         r.get::<String, _>("buyer_id"),
-        "vendorId":        r.get::<String, _>("vendor_id"),
-        "bodaId":          r.get::<Option<String>, _>("boda_id"),
-        "status":          r.get::<Option<String>, _>("status").unwrap_or_default(),
-        "totalAmount":     r.get::<i32, _>("total_amount"),
-        "deliveryFee":     r.get::<i32, _>("delivery_fee"),
-        "deliveryAddress": r.get::<String, _>("delivery_address"),
-        "createdAt":       r.get::<chrono::NaiveDateTime, _>("created_at"),
-    }))
+    .map(|r| {
+        let boda_plate = r.get::<Option<String>, _>("boda_plate");
+        let boda_json = boda_plate.as_ref().map(|plate| serde_json::json!({
+            "plateNo": plate,
+            "user": { "name": r.get::<Option<String>, _>("boda_name").unwrap_or_default() },
+        }));
+        let pay_status = r.get::<Option<String>, _>("pay_status");
+        let pay_json = pay_status.as_ref().map(|s| serde_json::json!({
+            "status": s,
+            "method": r.get::<Option<String>, _>("pay_method").unwrap_or_default(),
+            "reference": r.get::<Option<String>, _>("pay_ref"),
+        }));
+        serde_json::json!({
+            "id":              r.get::<String, _>("id"),
+            "status":          r.get::<Option<String>, _>("status").unwrap_or_default(),
+            "totalAmount":     r.get::<i32, _>("total_amount"),
+            "deliveryFee":     r.get::<i32, _>("delivery_fee"),
+            "deliveryAddress": r.get::<String, _>("delivery_address"),
+            "createdAt":       r.get::<chrono::NaiveDateTime, _>("created_at"),
+            "buyer":  { "name": r.get::<String, _>("buyer_name"), "email": r.get::<String, _>("buyer_email") },
+            "vendor": { "shopName": r.get::<String, _>("vendor_shop") },
+            "boda":    boda_json,
+            "payment": pay_json,
+        })
+    })
     .collect::<Vec<_>>();
 
     Ok(HttpResponse::Ok().json(orders))
+}
+
+// ── 9. Payments list ─────────────────────────────────────────────────────────
+pub async fn list_payments(
+    pool: web::Data<PgPool>,
+    auth: AuthUser,
+) -> Result<HttpResponse, AppError> {
+    if auth.role != "ADMIN" { return Err(AppError::Forbidden); }
+
+    let payments = sqlx::query(r#"
+        SELECT p.id, p.amount, p.method::text as method,
+               p.status::text as status, p.reference, p."createdAt" as created_at,
+               o."totalAmount" as order_amount, o."deliveryAddress" as delivery_address,
+               u.name as buyer_name, u.email as buyer_email
+        FROM "Payment" p
+        JOIN "Order" o ON o.id = p."orderId"
+        JOIN "User"  u ON u.id = o."buyerId"
+        ORDER BY p."createdAt" DESC
+    "#)
+    .fetch_all(pool.as_ref()).await?
+    .into_iter()
+    .map(|r| serde_json::json!({
+        "id":        r.get::<String, _>("id"),
+        "amount":    r.get::<i32, _>("amount"),
+        "method":    r.get::<Option<String>, _>("method").unwrap_or_default(),
+        "status":    r.get::<Option<String>, _>("status").unwrap_or_default(),
+        "reference": r.get::<Option<String>, _>("reference"),
+        "createdAt": r.get::<chrono::NaiveDateTime, _>("created_at"),
+        "order": {
+            "totalAmount":     r.get::<i32, _>("order_amount"),
+            "deliveryAddress": r.get::<String, _>("delivery_address"),
+        },
+        "buyer": {
+            "name":  r.get::<String, _>("buyer_name"),
+            "email": r.get::<String, _>("buyer_email"),
+        },
+    }))
+    .collect::<Vec<_>>();
+
+    Ok(HttpResponse::Ok().json(payments))
 }

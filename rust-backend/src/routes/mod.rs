@@ -52,7 +52,9 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
             .route("/vendors",                 web::get().to(admin::list_vendors))
             .route("/vendors/{id}/activate",   web::patch().to(admin::toggle_vendor))
             .route("/bodas",                   web::get().to(admin::list_bodas))
-            .route("/subscriptions",           web::get().to(admin::list_subscriptions)))
+            .route("/bodas/{id}/activate",     web::patch().to(admin::toggle_boda))
+            .route("/subscriptions",           web::get().to(admin::list_subscriptions))
+            .route("/payments",                web::get().to(admin::list_payments)))
 
         // Subscription plan payments
         .service(web::scope("/api/subscriptions")
