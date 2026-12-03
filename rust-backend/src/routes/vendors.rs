@@ -122,15 +122,15 @@ pub async fn create_shop(
         return Err(AppError::Forbidden);
     }
     let id = Uuid::new_v4().to_string();
-    sqlx::query!(
+    sqlx::query(
         r#"INSERT INTO "Vendor" (id, "userId", "shopName", location, description)
            VALUES ($1, $2, $3, $4, $5)"#,
-        id,
-        auth.id,
-        body.shop_name,
-        body.location,
-        body.description,
     )
+    .bind(&id)
+    .bind(&auth.id)
+    .bind(&body.shop_name)
+    .bind(&body.location)
+    .bind(&body.description)
     .execute(pool.as_ref())
     .await
     .map_err(|e| {
