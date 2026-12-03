@@ -30,6 +30,7 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
             .route("",      web::get().to(products::list))
             .route("",      web::post().to(products::create))
             .route("/{id}", web::get().to(products::get_one))
+            .route("/{id}", web::patch().to(products::update))
             .route("/{id}", web::delete().to(products::delete)))
 
         // Orders — role-filtered list + status updates
@@ -45,9 +46,13 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
 
         // Admin dashboard
         .service(web::scope("/api/admin")
-            .route("/stats",  web::get().to(admin::stats))
-            .route("/users",  web::get().to(admin::list_users))
-            .route("/orders", web::get().to(admin::list_orders)))
+            .route("/stats",                   web::get().to(admin::stats))
+            .route("/users",                   web::get().to(admin::list_users))
+            .route("/orders",                  web::get().to(admin::list_orders))
+            .route("/vendors",                 web::get().to(admin::list_vendors))
+            .route("/vendors/{id}/activate",   web::patch().to(admin::toggle_vendor))
+            .route("/bodas",                   web::get().to(admin::list_bodas))
+            .route("/subscriptions",           web::get().to(admin::list_subscriptions)))
 
         // Subscription plan payments
         .service(web::scope("/api/subscriptions")
@@ -60,8 +65,9 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
 
         // Boda (motorcycle delivery) rider endpoints
         .service(web::scope("/api/delivery")
-            .route("/orders",       web::get().to(delivery::list_orders))
-            .route("/orders/{id}",  web::patch().to(delivery::update_status)))
+            .route("/orders",         web::get().to(delivery::list_orders))
+            .route("/orders/{id}",    web::patch().to(delivery::update_status))
+            .route("/{id}/assign",    web::patch().to(delivery::assign_boda)))
 
         // WebSocket — real-time order status notifications (Session 12)
         .route("/ws", web::get().to(ws::ws_handler));

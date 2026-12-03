@@ -1,12 +1,21 @@
 use actix_web::{web, HttpResponse};
+use serde::Deserialize;
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use crate::{
     errors::AppError,
     middleware::auth::AuthUser,
-    models::product::{CreateProductInput, Product},
+    models::product::{CreateProductInput, UpdateProductInput, Product},
 };
+
+#[derive(Deserialize)]
+pub struct ProductQuery {
+    pub search:    Option<String>,
+    pub category:  Option<String>,
+    pub min_price: Option<i32>,
+    pub max_price: Option<i32>,
+}
 
 fn row_to_product(r: &sqlx::postgres::PgRow) -> Product {
     Product {
@@ -32,9 +41,43 @@ const PRODUCT_COLS: &str = r#"
     FROM "Product"
 "#;
 
-pub async fn list(pool: web::Data<PgPool>) -> Result<HttpResponse, AppError> {
-    let sql = format!("{} WHERE \"isAvailable\" = true ORDER BY \"createdAt\" DESC", PRODUCT_COLS);
-    let products = sqlx::query(&sql)
+pub async fn list(
+    pool:  web::Data<PgPool>,
+    query: web::Query<ProductQuery>,
+) -> Result<HttpResponse, AppError> {
+    let mut conditions = vec![r#""isAvailable" = true"#.to_string()];
+    let mut binds: Vec<String> = vec![];
+
+    if let Some(ref s) = query.search {
+        let idx = binds.len() + 1;
+        conditions.push(format!(r#"(title ILIKE ${idx} OR description ILIKE ${idx})"#, idx = idx));
+        binds.push(format!("%{}%", s));
+    }
+    if let Some(ref c) = query.category {
+        let idx = binds.len() + 1;
+        conditions.push(format!(r#"category = ${idx}::"Category""#, idx = idx));
+        binds.push(c.clone());
+    }
+    if let Some(min) = query.min_price {
+        let idx = binds.len() + 1;
+        conditions.push(format!(r#"price >= ${idx}"#, idx = idx));
+        binds.push(min.to_string());
+    }
+    if let Some(max) = query.max_price {
+        let idx = binds.len() + 1;
+        conditions.push(format!(r#"price <= ${idx}"#, idx = idx));
+        binds.push(max.to_string());
+    }
+
+    let where_clause = conditions.join(" AND ");
+    let sql = format!(r#"{} WHERE {} ORDER BY "createdAt" DESC"#, PRODUCT_COLS, where_clause);
+
+    let mut q = sqlx::query(&sql);
+    for b in &binds {
+        q = q.bind(b);
+    }
+
+    let products = q
         .fetch_all(pool.as_ref())
         .await?
         .iter()
@@ -103,6 +146,73 @@ pub async fn create(
         .await?;
 
     Ok(HttpResponse::Created().json(row_to_product(&r)))
+}
+
+pub async fn update(
+    pool: web::Data<PgPool>,
+    auth: AuthUser,
+    path: web::Path<String>,
+    body: web::Json<UpdateProductInput>,
+) -> Result<HttpResponse, AppError> {
+    if auth.role != "VENDOR" && auth.role != "ADMIN" {
+        return Err(AppError::Forbidden);
+    }
+    let id = path.into_inner();
+
+    // Verify ownership (vendor can only edit their own listings).
+    if auth.role == "VENDOR" {
+        let owner: Option<String> = sqlx::query(
+            r#"SELECT v.id FROM "Vendor" v JOIN "Product" p ON p."vendorId" = v.id
+               WHERE p.id = $1 AND v."userId" = $2"#,
+        )
+        .bind(&id)
+        .bind(&auth.id)
+        .fetch_optional(pool.as_ref())
+        .await?
+        .map(|r| r.get("id"));
+
+        if owner.is_none() {
+            return Err(AppError::Forbidden);
+        }
+    }
+
+    // Build SET clause dynamically for only provided fields.
+    let mut sets: Vec<String> = vec![];
+    let mut idx: i32 = 1;
+
+    if body.title.is_some()       { sets.push(format!(r#"title = ${idx}"#));                    idx += 1; }
+    if body.description.is_some() { sets.push(format!(r#"description = ${idx}"#));              idx += 1; }
+    if body.price.is_some()       { sets.push(format!(r#"price = ${idx}"#));                    idx += 1; }
+    if body.category.is_some()    { sets.push(format!(r#"category = ${idx}::"Category""#));     idx += 1; }
+    if body.size.is_some()        { sets.push(format!(r#"size = ${idx}"#));                     idx += 1; }
+    if body.condition.is_some()   { sets.push(format!(r#"condition = ${idx}::"Condition""#));   idx += 1; }
+    if body.photos.is_some()      { sets.push(format!(r#"photos = ${idx}"#));                   idx += 1; }
+
+    if sets.is_empty() {
+        return Err(AppError::BadRequest("Nothing to update".to_string()));
+    }
+
+    let id_placeholder = idx;
+    let sql = format!(
+        r#"UPDATE "Product" SET {} WHERE id = ${}"#,
+        sets.join(", "),
+        id_placeholder
+    );
+
+    let mut q = sqlx::query(&sql);
+    if let Some(ref v) = body.title       { q = q.bind(v); }
+    if let Some(ref v) = body.description { q = q.bind(v); }
+    if let Some(v) = body.price           { q = q.bind(v); }
+    if let Some(ref v) = body.category    { q = q.bind(v); }
+    if let Some(ref v) = body.size        { q = q.bind(v); }
+    if let Some(ref v) = body.condition   { q = q.bind(v); }
+    if let Some(ref v) = body.photos      { q = q.bind(v); }
+    q = q.bind(&id);
+    q.execute(pool.as_ref()).await?;
+
+    let sql = format!("{} WHERE id = $1", PRODUCT_COLS);
+    let r = sqlx::query(&sql).bind(&id).fetch_one(pool.as_ref()).await?;
+    Ok(HttpResponse::Ok().json(row_to_product(&r)))
 }
 
 pub async fn delete(

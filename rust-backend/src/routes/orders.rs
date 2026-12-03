@@ -80,10 +80,28 @@ pub async fn update_status(
     path: web::Path<String>,
     body: web::Json<UpdateOrderStatus>,
 ) -> Result<HttpResponse, AppError> {
-    if auth.role == "BUYER" {
-        return Err(AppError::Forbidden);
-    }
     let id = path.into_inner();
+
+    if auth.role == "BUYER" {
+        // Buyers may only cancel their own PENDING orders.
+        if body.status != "CANCELLED" {
+            return Err(AppError::Forbidden);
+        }
+        let affected = sqlx::query(
+            r#"UPDATE "Order" SET status = 'CANCELLED'::"OrderStatus"
+               WHERE id = $1 AND "buyerId" = $2 AND status = 'PENDING'::"OrderStatus""#,
+        )
+        .bind(&id)
+        .bind(&auth.id)
+        .execute(pool.as_ref()).await?
+        .rows_affected();
+
+        if affected == 0 {
+            return Err(AppError::BadRequest("Order cannot be cancelled".to_string()));
+        }
+        return Ok(HttpResponse::Ok().json(serde_json::json!({ "success": true })));
+    }
+
     sqlx::query(r#"UPDATE "Order" SET status = $1::"OrderStatus" WHERE id = $2"#)
         .bind(&body.status)
         .bind(&id)

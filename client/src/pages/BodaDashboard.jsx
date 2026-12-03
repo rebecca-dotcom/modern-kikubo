@@ -10,7 +10,7 @@ export default function BodaDashboard() {
   const [updating, setUpdating] = useState(null);
 
   function load() {
-    api.get('/delivery/my').then(r => setOrders(r.data)).catch(() => setOrders([]));
+    api.get('/delivery/orders').then(r => setOrders(r.data)).catch(() => setOrders([]));
   }
 
   useEffect(() => { load(); }, []);
@@ -18,7 +18,7 @@ export default function BodaDashboard() {
   async function markPickedUp(orderId) {
     setUpdating(orderId);
     try {
-      await api.patch(`/orders/${orderId}/status`, { status: 'PICKED_UP' });
+      await api.patch(`/delivery/orders/${orderId}`, { status: 'PICKED_UP' });
       load();
     } finally { setUpdating(null); }
   }
@@ -26,7 +26,7 @@ export default function BodaDashboard() {
   async function markDelivered(orderId) {
     setUpdating(orderId);
     try {
-      await api.patch(`/orders/${orderId}/status`, { status: 'DELIVERED' });
+      await api.patch(`/delivery/orders/${orderId}`, { status: 'DELIVERED' });
       load();
     } finally { setUpdating(null); }
   }

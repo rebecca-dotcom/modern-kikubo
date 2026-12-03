@@ -1,4 +1,5 @@
 use actix_web::{web, HttpResponse};
+use serde::Deserialize;
 use sqlx::{PgPool, Row};
 
 use crate::{
@@ -6,6 +7,11 @@ use crate::{
     middleware::auth::AuthUser,
     models::order::UpdateOrderStatus,
 };
+
+#[derive(Deserialize)]
+pub struct AssignBody {
+    pub boda_id: String,
+}
 
 pub async fn list_orders(
     pool: web::Data<PgPool>,
@@ -54,6 +60,23 @@ pub async fn list_orders(
     .collect::<Vec<_>>();
 
     Ok(HttpResponse::Ok().json(orders))
+}
+
+pub async fn assign_boda(
+    pool: web::Data<PgPool>,
+    auth: AuthUser,
+    path: web::Path<String>,
+    body: web::Json<AssignBody>,
+) -> Result<HttpResponse, AppError> {
+    if auth.role != "ADMIN" { return Err(AppError::Forbidden); }
+    let order_id = path.into_inner();
+    sqlx::query(
+        r#"UPDATE "Order" SET "bodaId" = $1, status = 'PREPARING'::"OrderStatus" WHERE id = $2"#,
+    )
+    .bind(&body.boda_id)
+    .bind(&order_id)
+    .execute(pool.as_ref()).await?;
+    Ok(HttpResponse::Ok().json(serde_json::json!({ "success": true })))
 }
 
 pub async fn update_status(
