@@ -1,13 +1,5 @@
-// routes/products.rs — Product catalogue endpoints
-//
-// Public reads (GET) require no authentication.
-// Writes (POST, DELETE) require VENDOR or ADMIN role.
-//
-// Security: vendor_id on new products is taken from the JWT, not from the
-// request body, so a vendor cannot create products for another vendor's shop.
-
 use actix_web::{web, HttpResponse};
-use sqlx::PgPool;
+use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use crate::{
@@ -16,79 +8,57 @@ use crate::{
     models::product::{CreateProductInput, Product},
 };
 
-/// GET /api/products — all available products, newest first.
-/// No authentication required — buyers and anonymous users browse freely.
+fn row_to_product(r: &sqlx::postgres::PgRow) -> Product {
+    Product {
+        id:           r.get("id"),
+        vendor_id:    r.get("vendor_id"),
+        title:        r.get("title"),
+        description:  r.get("description"),
+        price:        r.get("price"),
+        category:     r.get::<Option<String>, _>("category").unwrap_or_default(),
+        size:         r.get("size"),
+        condition:    r.get::<Option<String>, _>("condition").unwrap_or_default(),
+        photos:       r.try_get("photos").unwrap_or_default(),
+        is_available: r.get("is_available"),
+        created_at:   r.get("created_at"),
+    }
+}
+
+const PRODUCT_COLS: &str = r#"
+    SELECT id, "vendorId" as vendor_id, title, description, price,
+           category::text as category, size,
+           condition::text as condition, photos, "isAvailable" as is_available,
+           "createdAt" as created_at
+    FROM "Product"
+"#;
+
 pub async fn list(pool: web::Data<PgPool>) -> Result<HttpResponse, AppError> {
-    let products = sqlx::query!(
-        r#"
-        SELECT id, "vendorId" as vendor_id, title, description, price,
-               category::text as category, size,
-               condition::text as condition, photos, "isAvailable" as is_available,
-               "createdAt" as created_at
-        FROM "Product"
-        WHERE "isAvailable" = true
-        ORDER BY "createdAt" DESC
-        "#
-    )
-    .fetch_all(pool.as_ref())
-    .await?
-    .into_iter()
-    .map(|r| Product {
-        id:           r.id,
-        vendor_id:    r.vendor_id,
-        title:        r.title,
-        description:  r.description,
-        price:        r.price,
-        category:     r.category.unwrap_or_default(),
-        size:         r.size,
-        condition:    r.condition.unwrap_or_default(),
-        photos:       r.photos.unwrap_or_default(),
-        is_available: r.is_available,
-        created_at:   r.created_at,
-    })
-    .collect::<Vec<_>>();
+    let sql = format!("{} WHERE \"isAvailable\" = true ORDER BY \"createdAt\" DESC", PRODUCT_COLS);
+    let products = sqlx::query(&sql)
+        .fetch_all(pool.as_ref())
+        .await?
+        .iter()
+        .map(row_to_product)
+        .collect::<Vec<_>>();
 
     Ok(HttpResponse::Ok().json(products))
 }
 
-/// GET /api/products/:id — single product by id.
 pub async fn get_one(
     pool: web::Data<PgPool>,
     path: web::Path<String>,
 ) -> Result<HttpResponse, AppError> {
     let id = path.into_inner();
+    let sql = format!("{} WHERE id = $1", PRODUCT_COLS);
+    let r = sqlx::query(&sql)
+        .bind(&id)
+        .fetch_optional(pool.as_ref())
+        .await?
+        .ok_or(AppError::NotFound)?;
 
-    let r = sqlx::query!(
-        r#"
-        SELECT id, "vendorId" as vendor_id, title, description, price,
-               category::text as category, size,
-               condition::text as condition, photos, "isAvailable" as is_available,
-               "createdAt" as created_at
-        FROM "Product" WHERE id = $1
-        "#,
-        id
-    )
-    .fetch_optional(pool.as_ref())
-    .await?
-    .ok_or(AppError::NotFound)?;
-
-    Ok(HttpResponse::Ok().json(Product {
-        id:           r.id,
-        vendor_id:    r.vendor_id,
-        title:        r.title,
-        description:  r.description,
-        price:        r.price,
-        category:     r.category.unwrap_or_default(),
-        size:         r.size,
-        condition:    r.condition.unwrap_or_default(),
-        photos:       r.photos.unwrap_or_default(),
-        is_available: r.is_available,
-        created_at:   r.created_at,
-    }))
+    Ok(HttpResponse::Ok().json(row_to_product(&r)))
 }
 
-/// POST /api/products — vendor adds a product to their shop.
-/// vendor_id is derived from the authenticated user's JWT, not the request body.
 pub async fn create(
     pool: web::Data<PgPool>,
     auth: AuthUser,
@@ -98,26 +68,24 @@ pub async fn create(
         return Err(AppError::Forbidden);
     }
 
-    // Look up the vendor row for this authenticated user.
-    let vendor = sqlx::query!(
+    let vendor_id: String = sqlx::query(
         r#"SELECT id FROM "Vendor" WHERE "userId" = $1"#,
-        auth.id
     )
+    .bind(&auth.id)
     .fetch_optional(pool.as_ref())
     .await?
+    .map(|r| r.get("id"))
     .ok_or(AppError::NotFound)?;
 
     let id = Uuid::new_v4().to_string();
 
-    // photos is a PostgreSQL text[] array.
-    // Uses query() (non-macro) — SQLx macro can't map Rust String → Postgres "Category"/"Condition" enums.
     sqlx::query(
         r#"INSERT INTO "Product" (id, "vendorId", title, description, price,
                                   category, size, condition, photos)
            VALUES ($1, $2, $3, $4, $5, $6::"Category", $7, $8::"Condition", $9)"#,
     )
     .bind(&id)
-    .bind(&vendor.id)
+    .bind(&vendor_id)
     .bind(&body.title)
     .bind(&body.description)
     .bind(body.price)
@@ -128,36 +96,15 @@ pub async fn create(
     .execute(pool.as_ref())
     .await?;
 
-    let r = sqlx::query!(
-        r#"
-        SELECT id, "vendorId" as vendor_id, title, description, price,
-               category::text as category, size,
-               condition::text as condition, photos, "isAvailable" as is_available,
-               "createdAt" as created_at
-        FROM "Product" WHERE id = $1
-        "#,
-        id
-    )
-    .fetch_one(pool.as_ref())
-    .await?;
+    let sql = format!("{} WHERE id = $1", PRODUCT_COLS);
+    let r = sqlx::query(&sql)
+        .bind(&id)
+        .fetch_one(pool.as_ref())
+        .await?;
 
-    Ok(HttpResponse::Created().json(Product {
-        id:           r.id,
-        vendor_id:    r.vendor_id,
-        title:        r.title,
-        description:  r.description,
-        price:        r.price,
-        category:     r.category.unwrap_or_default(),
-        size:         r.size,
-        condition:    r.condition.unwrap_or_default(),
-        photos:       r.photos.unwrap_or_default(),
-        is_available: r.is_available,
-        created_at:   r.created_at,
-    }))
+    Ok(HttpResponse::Created().json(row_to_product(&r)))
 }
 
-/// DELETE /api/products/:id
-/// Soft-delete: marks the product unavailable so order history is preserved.
 pub async fn delete(
     pool: web::Data<PgPool>,
     auth: AuthUser,
@@ -167,12 +114,10 @@ pub async fn delete(
         return Err(AppError::Forbidden);
     }
     let id = path.into_inner();
-    sqlx::query!(
-        r#"UPDATE "Product" SET "isAvailable" = false WHERE id = $1"#,
-        id
-    )
-    .execute(pool.as_ref())
-    .await?;
+    sqlx::query(r#"UPDATE "Product" SET "isAvailable" = false WHERE id = $1"#)
+        .bind(&id)
+        .execute(pool.as_ref())
+        .await?;
 
     Ok(HttpResponse::Ok().json(serde_json::json!({ "success": true })))
 }
