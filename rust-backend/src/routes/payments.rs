@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::{
     config::Settings,
+    email,
     errors::AppError,
     middleware::auth::AuthUser,
     models::order::CreateOrderInput,
@@ -179,13 +180,32 @@ pub async fn initiate(
             notification_id: ipn_id,
             billing_address: BillingAddress {
                 phone_number:  body.phone.clone(),
-                email_address: buyer_email,
+                email_address: buyer_email.clone(),
                 first_name,
                 last_name,
             },
         })
         .send().await.map_err(|e| AppError::Internal(e.to_string()))?
         .json::<OrderResponse>().await.map_err(|e| AppError::Internal(e.to_string()))?;
+
+    // Send order confirmation email (fire-and-forget — don't block the response).
+    let item_titles: Vec<String> = body.items.iter()
+        .map(|i| format!("{} × {}", i.quantity, i.product_id))
+        .collect();
+    {
+        let settings_clone = settings.as_ref().clone();
+        let email_to   = buyer_email.clone();
+        let name_clone = buyer_name.clone();
+        let oid        = order_id.clone();
+        let addr       = body.delivery_address.clone();
+        let amt        = body.amount;
+        tokio::spawn(async move {
+            email::send_order_confirmation(
+                &settings_clone, &email_to, &name_clone,
+                &oid, amt, &item_titles, &addr,
+            ).await;
+        });
+    }
 
     let method = if body.network.to_uppercase() == "AIRTEL" { "AIRTEL" } else { "MTN" };
     let pay_id = Uuid::new_v4().to_string();
@@ -239,6 +259,30 @@ pub async fn verify(
             )
             .bind(&tracking_id)
             .execute(pool.as_ref()).await?;
+
+            // Send payment confirmed email (fire-and-forget).
+            let buyer = sqlx::query(
+                r#"SELECT u.name, u.email, o.id as order_id, o."totalAmount" as amount
+                   FROM "User" u
+                   JOIN "Order" o ON o."buyerId" = u.id
+                   JOIN "Payment" p ON p."orderId" = o.id
+                   WHERE p.reference = $1 LIMIT 1"#,
+            )
+            .bind(&tracking_id)
+            .fetch_optional(pool.as_ref()).await?;
+
+            if let Some(b) = buyer {
+                let settings_clone = settings.as_ref().clone();
+                let name:  String = b.get("name");
+                let email: String = b.get("email");
+                let oid:   String = b.get("order_id");
+                let amt:   i32    = b.get("amount");
+                tokio::spawn(async move {
+                    crate::email::send_payment_confirmed(
+                        &settings_clone, &email, &name, &oid, amt,
+                    ).await;
+                });
+            }
 
             Ok(HttpResponse::Ok().json(serde_json::json!({ "status": "successful" })))
         }
