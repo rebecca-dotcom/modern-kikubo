@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Reports — Kikubo Admin{% endblock %}
+{% block heading %}Reports{% endblock %}
+
+{% block content %}
+
+<p class="section-title" style="margin-top:0">Platform Summary</p>
+<div class="stat-grid stat-grid-4" style="margin-bottom:1rem">
+  <div class="stat-card"><span class="stat-icon">👤</span><p class="stat-num">{{ total_users }}</p><p class="stat-label">Registered Users</p></div>
+  <div class="stat-card"><span class="stat-icon">🏪</span><p class="stat-num">{{ total_vendors }}</p><p class="stat-label">Total Vendors</p></div>
+  <div class="stat-card"><span class="stat-icon">📦</span><p class="stat-num">{{ total_orders }}</p><p class="stat-label">Total Orders</p></div>
+  <div class="stat-card"><span class="stat-icon">💳</span><p class="stat-num">{{ total_payments }}</p><p class="stat-label">Total Payments</p></div>
+</div>
+<div class="stat-grid stat-grid-4" style="margin-bottom:2rem">
+  <div class="stat-card"><span class="stat-icon">🛍️</span><p class="stat-num">{{ stats.listings or 0 }}</p><p class="stat-label">Total Listings</p></div>
+  <div class="stat-card"><span class="stat-icon">🛵</span><p class="stat-num">{{ total_bodas }}</p><p class="stat-label">Total Riders</p></div>
+  <div class="stat-card"><span class="stat-icon">⭐</span><p class="stat-num">{{ total_subs }}</p><p class="stat-label">All Subscriptions</p></div>
+  <div class="stat-card"><span class="stat-icon">💰</span><p class="stat-num sm">UGX {{ fmt(stats.sub_revenue_total) }}</p><p class="stat-label">Total Revenue</p></div>
+</div>
+
+<p class="section-title">Export Data</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:1rem;margin-bottom:2rem">
+  <a href="/export/orders"        class="btn btn-outline" style="justify-content:flex-start;gap:.6rem;padding:.85rem 1.1rem">📦 Orders CSV</a>
+  <a href="/export/subscriptions" class="btn btn-outline" style="justify-content:flex-start;gap:.6rem;padding:.85rem 1.1rem">⭐ Subscriptions CSV</a>
+  <a href="/export/payments"      class="btn btn-outline" style="justify-content:flex-start;gap:.6rem;padding:.85rem 1.1rem">💳 Payments CSV</a>
+</div>
+
+<p class="section-title">Orders by Status</p>
+<div class="box">
+  {% if has_orders %}
+  <div class="bar-chart-wrap">
+    {% for b in status_bars %}
+    <div class="bar-col">
+      {% if b.count > 0 %}<div class="bar-top-label" style="color:{{ b.color }}">{{ b.count }}</div>{% endif %}
+      <div class="bar-block" style="height:{{ b.pct }}%;background:{{ b.color }};opacity:.9"></div>
+      <div class="bar-bottom-label">{{ b.label }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="chart-empty">No orders yet.</p>
+  {% endif %}
+</div>
+
+{% endblock %}

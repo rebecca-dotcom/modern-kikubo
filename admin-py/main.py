@@ -22,6 +22,7 @@ app.add_middleware(SessionMiddleware, secret_key=SESSION_KEY, https_only=False)
 templates = Jinja2Templates(directory="templates")
 
 ORDER_STATUSES = ["PENDING", "PAID", "PREPARING", "PICKED_UP", "DELIVERED", "CANCELLED"]
+MONTH_NAMES = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
 _PILL = {
     "PENDING":   "pill-pending",
     "PAID":      "pill-paid",
@@ -192,11 +193,11 @@ async def overview(request: Request):
     except Exception:
         stats, orders = {}, []
 
-    monthly     = stats.get("monthly_chart", [])
+    monthly     = stats.get("monthly_chart", [])[-6:]
     max_rev     = max((d["amount"] for d in monthly), default=1) or 1
     rev_bars    = [
         {
-            "month": d["month"][5:],
+            "month": MONTH_NAMES[int(d["month"][5:]) - 1],
             "year":  d["month"][:4],
             "pct":   round(d["amount"] / max_rev * 100, 1),
             "text":  f"{d['amount']//1000}k" if d["amount"] >= 1000 else str(d["amount"]),
@@ -213,10 +214,11 @@ async def overview(request: Request):
     ]
 
     return templates.TemplateResponse("overview.html", ctx(request, {
-        "active_tab":   "overview",
-        "stats":        stats,
-        "rev_bars":     rev_bars,
-        "status_bars":  status_bars,
+        "active_tab":    "overview",
+        "stats":         stats,
+        "rev_bars":      rev_bars,
+        "status_bars":   status_bars,
+        "has_orders":    any(sc.values()),
         "recent_orders": orders[:10],
     }))
 
@@ -432,6 +434,110 @@ async def activity_page(request: Request):
         "users":       users[:20],
         "subs":        subs[:10],
         "deliveries":  deliveries[:10],
+    }))
+
+# ── users ─────────────────────────────────────────────────────────────────────
+
+@app.get("/users", response_class=HTMLResponse)
+async def users_page(request: Request, role: str = "ALL", q: str = "", page: int = 1):
+    if not tok(request):
+        return login_redirect()
+    try:
+        users = await api_get("/admin/users", hdrs(request))
+    except Exception:
+        users = []
+
+    if role != "ALL":
+        users = [u for u in users if u.get("role") == role]
+    if q:
+        ql = q.lower()
+        users = [u for u in users
+                 if ql in u.get("name","").lower() or ql in u.get("email","").lower()]
+
+    pag = paginate(users, page)
+    return templates.TemplateResponse("users.html", ctx(request, {
+        "active_tab":   "users",
+        "users":        pag["items"],
+        "pag":          pag,
+        "current_role": role,
+        "q":            q,
+    }))
+
+# ── products ──────────────────────────────────────────────────────────────────
+
+@app.get("/products", response_class=HTMLResponse)
+async def products_page(request: Request, avail: str = "ALL", q: str = "", page: int = 1):
+    if not tok(request):
+        return login_redirect()
+    try:
+        products = await api_get("/admin/products", hdrs(request))
+    except Exception:
+        products = []
+
+    if avail == "AVAILABLE":
+        products = [p for p in products if p.get("isAvailable")]
+    elif avail == "HIDDEN":
+        products = [p for p in products if not p.get("isAvailable")]
+    if q:
+        ql = q.lower()
+        products = [p for p in products if ql in p.get("title","").lower()]
+
+    pag = paginate(products, page)
+    return templates.TemplateResponse("products.html", ctx(request, {
+        "active_tab":    "products",
+        "products":      pag["items"],
+        "pag":           pag,
+        "current_avail": avail,
+        "q":             q,
+    }))
+
+@app.post("/products/{product_id}/toggle")
+async def toggle_product(request: Request, product_id: str):
+    if not tok(request):
+        return login_redirect()
+    try:
+        await api_patch(f"/admin/products/{product_id}/toggle", hdrs(request), {})
+    except Exception:
+        pass
+    return RedirectResponse("/products", status_code=303)
+
+# ── reports ───────────────────────────────────────────────────────────────────
+
+@app.get("/reports", response_class=HTMLResponse)
+async def reports_page(request: Request):
+    if not tok(request):
+        return login_redirect()
+    h = hdrs(request)
+    try:
+        stats    = await api_get("/admin/stats",         h)
+        orders   = await api_get("/admin/orders",        h)
+        subs     = await api_get("/admin/subscriptions", h)
+        payments = await api_get("/admin/payments",      h)
+        vendors  = await api_get("/admin/vendors",       h)
+        bodas    = await api_get("/admin/bodas",         h)
+        users    = await api_get("/admin/users",         h)
+    except Exception:
+        stats, orders, subs, payments, vendors, bodas, users = {}, [], [], [], [], [], []
+
+    sc = {s: sum(1 for o in orders if o.get("status") == s) for s in ORDER_STATUSES}
+    max_sc = max(sc.values(), default=1) or 1
+    status_bars = [
+        {"label": s.replace("_"," "), "pct": round(sc[s]/max_sc*100,1),
+         "count": sc[s], "color": _STATUS_COLORS.get(s,"#888")}
+        for s in ORDER_STATUSES
+    ]
+
+    return templates.TemplateResponse("reports.html", ctx(request, {
+        "active_tab":      "reports",
+        "stats":           stats,
+        "total_orders":    len(orders),
+        "total_subs":      len(subs),
+        "total_payments":  len(payments),
+        "total_vendors":   len(vendors),
+        "total_bodas":     len(bodas),
+        "total_users":     len(users),
+        "has_orders":      any(sc.values()),
+        "status_bars":     status_bars,
     }))
 
 # ── csv exports ───────────────────────────────────────────────────────────────

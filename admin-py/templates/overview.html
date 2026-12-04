@@ -5,18 +5,18 @@
 {% block content %}
 
 {# ── 6-col stat cards ── #}
-<div class="stat-grid">
-  <div class="stat-card"><span class="stat-icon">👥</span><p class="stat-num">{{ stats.total_users or '—' }}</p><p class="stat-label">Total Users</p></div>
-  <div class="stat-card"><span class="stat-icon">🏪</span><p class="stat-num">{{ stats.vendors or '—' }}</p><p class="stat-label">Vendors</p></div>
-  <div class="stat-card"><span class="stat-icon">🛒</span><p class="stat-num">{{ stats.buyers or '—' }}</p><p class="stat-label">Buyers</p></div>
-  <div class="stat-card"><span class="stat-icon">🛵</span><p class="stat-num">{{ stats.boda_count or '—' }}</p><p class="stat-label">Riders</p></div>
-  <div class="stat-card"><span class="stat-icon">📦</span><p class="stat-num">{{ stats.orders or '—' }}</p><p class="stat-label">Orders</p></div>
-  <div class="stat-card accent"><span class="stat-icon">⭐</span><p class="stat-num">{{ stats.active_subs or '—' }}</p><p class="stat-label">Active Subs</p></div>
+<div class="stat-grid stat-grid-6">
+  <a href="/users"         style="text-decoration:none;color:inherit"><div class="stat-card"><span class="stat-icon">👥</span><p class="stat-num">{{ stats.total_users or 0 }}</p><p class="stat-label">Total Users</p></div></a>
+  <a href="/vendors"       style="text-decoration:none;color:inherit"><div class="stat-card"><span class="stat-icon">🏪</span><p class="stat-num">{{ stats.vendors or 0 }}</p><p class="stat-label">Vendors</p></div></a>
+  <div class="stat-card"><span class="stat-icon">🛒</span><p class="stat-num">{{ stats.buyers or 0 }}</p><p class="stat-label">Buyers</p></div>
+  <a href="/riders"        style="text-decoration:none;color:inherit"><div class="stat-card"><span class="stat-icon">🛵</span><p class="stat-num">{{ stats.boda_count or 0 }}</p><p class="stat-label">Riders</p></div></a>
+  <a href="/orders"        style="text-decoration:none;color:inherit"><div class="stat-card"><span class="stat-icon">📦</span><p class="stat-num">{{ stats.orders or 0 }}</p><p class="stat-label">Orders</p></div></a>
+  <a href="/subscriptions" style="text-decoration:none;color:inherit"><div class="stat-card accent"><span class="stat-icon">⭐</span><p class="stat-num">{{ stats.active_subs or 0 }}</p><p class="stat-label">Active Subs</p></div></a>
 </div>
 
 {# ── Revenue ── #}
 <p class="section-title">Subscription Revenue</p>
-<div class="stat-grid">
+<div class="stat-grid stat-grid-4">
   <div class="stat-card"><span class="stat-icon">💰</span><p class="stat-num sm">UGX {{ fmt(stats.sub_revenue_total) }}</p><p class="stat-label">All-time</p></div>
   <div class="stat-card"><span class="stat-icon">📅</span><p class="stat-num sm">UGX {{ fmt(stats.sub_revenue_monthly) }}</p><p class="stat-label">This Month</p></div>
   <div class="stat-card"><span class="stat-icon">📆</span><p class="stat-num sm">UGX {{ fmt(stats.sub_revenue_quarterly) }}</p><p class="stat-label">Last 90 days</p></div>
@@ -44,7 +44,7 @@
 {# ── Orders by status chart ── #}
 <p class="section-title">Orders by Status</p>
 <div class="box">
-  {% if status_bars %}
+  {% if has_orders %}
   <div class="bar-chart-wrap">
     {% for b in status_bars %}
     <div class="bar-col">
@@ -55,7 +55,7 @@
     {% endfor %}
   </div>
   {% else %}
-  <p class="chart-empty">No orders yet.</p>
+  <p class="chart-empty">No orders placed yet.</p>
   {% endif %}
 </div>
 
