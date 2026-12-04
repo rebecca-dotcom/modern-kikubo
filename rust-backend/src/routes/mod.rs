@@ -55,7 +55,9 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
             .route("/bodas",                   web::post().to(admin::register_boda))
             .route("/bodas/{id}/activate",     web::patch().to(admin::toggle_boda))
             .route("/subscriptions",           web::get().to(admin::list_subscriptions))
-            .route("/payments",                web::get().to(admin::list_payments)))
+            .route("/payments",                web::get().to(admin::list_payments))
+            .route("/products",                web::get().to(admin::list_products))
+            .route("/products/{id}/toggle",    web::patch().to(admin::toggle_product)))
 
         // Subscription plan payments
         .service(web::scope("/api/subscriptions")

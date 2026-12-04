@@ -308,6 +308,11 @@
 .ws-live-dot { font-size: 0.75rem; font-weight: 600; padding: 2px 10px; border-radius: 999px; }
 .ws-live-on  { background: #d4edda; color: #1a6b3a; }
 .ws-live-off { background: #f0f0f0; color: #999; }
+.ws-live     { background: #d4edda; color: #1a6b3a; }
+.ws-offline  { background: #f0f0f0; color: #999; }
+
+/* ── Clickable stat card ────────────────────────────────────────── */
+.stat-card-link:hover { border-color: #2F7D5B; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(47,125,91,.12); transition: .15s; }
 
 /* ── Modal overlay ──────────────────────────────────────────────── */
 .modal-overlay {
