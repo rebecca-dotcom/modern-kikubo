@@ -16,8 +16,9 @@ export default function Login() {
     try {
       const user = await login(form.email, form.password);
       if (user.role === 'VENDOR') navigate('/vendor');
-      else if (user.role === 'ADMIN') navigate('/admin');
-      else navigate('/');
+      else if (user.role === 'ADMIN') {
+        window.location.href = import.meta.env.VITE_ADMIN_URL || 'http://localhost:8080';
+      } else navigate('/');
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed');
     } finally { setLoading(false); }

@@ -2,7 +2,8 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import './Navbar.css';
 
-const DASHBOARD_PATHS = ['/vendor', '/orders', '/boda', '/admin'];
+const DASHBOARD_PATHS = ['/vendor', '/orders', '/boda'];
+const ADMIN_URL = import.meta.env.VITE_ADMIN_URL || 'http://localhost:8080';
 
 export default function Navbar() {
   const { user, logout } = useAuth();
@@ -15,7 +16,6 @@ export default function Navbar() {
 
   const dashboardLink = () => {
     if (user?.role === 'VENDOR') return '/vendor';
-    if (user?.role === 'ADMIN')  return '/admin';
     if (user?.role === 'BODA')   return '/boda';
     return '/orders';
   };
@@ -37,7 +37,9 @@ export default function Navbar() {
       <div className="navbar-actions">
         {user ? (
           <>
-            <Link to={dashboardLink()} className="btn-outline">Dashboard</Link>
+            {user.role === 'ADMIN'
+              ? <a href={ADMIN_URL} className="btn-outline">Admin Panel</a>
+              : <Link to={dashboardLink()} className="btn-outline">Dashboard</Link>}
             <button className="btn-dark" onClick={handleLogout}>Sign out</button>
           </>
         ) : (
