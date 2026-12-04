@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Orders — Kikubo Admin{% endblock %}
+{% block heading %}Orders{% endblock %}
+
+{% block top_actions %}
+<a href="/export/orders" class="btn btn-dark btn-sm">⬇ Export CSV</a>
+{% endblock %}
+
+{% block content %}
+<div class="toolbar">
+  <div class="toolbar-left"><h2>{{ pag.total }} order{{ 's' if pag.total != 1 }}</h2></div>
+  <div class="toolbar-right">
+    <form method="get" action="/orders" style="display:flex;gap:.5rem;align-items:center">
+      <select name="status" class="form-select" onchange="this.form.submit()">
+        <option value="ALL" {% if current=='ALL' %}selected{% endif %}>All statuses</option>
+        {% for s in statuses %}
+        <option value="{{ s }}" {% if current==s %}selected{% endif %}>{{ status_display(s) }}</option>
+        {% endfor %}
+      </select>
+    </form>
+  </div>
+</div>
+
+{% if orders %}
+<div class="table-wrap">
+  <table>
+    <thead><tr>
+      <th>Order</th><th>Buyer</th><th>Vendor</th><th>Amount</th>
+      <th>Payment</th><th>Status</th><th>Rider</th><th>Date</th><th></th>
+    </tr></thead>
+    <tbody>
+    {% for o in orders %}
+    <tr>
+      <td class="mono">#{{ o.id[-6:]|upper }}</td>
+      <td>
+        <strong>{{ (o.buyer or {}).get('name','—') }}</strong><br>
+        <span class="sub-text">{{ (o.buyer or {}).get('email','') }}</span>
+      </td>
+      <td>{{ (o.vendor or {}).get('shopName','—') }}</td>
+      <td>UGX {{ fmt(o.totalAmount) }}</td>
+      <td>{% if o.payment %}<span class="pill {{ pill(o.payment.status) }}">{{ o.payment.status }}</span>{% else %}<span style="color:var(--muted)">—</span>{% endif %}</td>
+      <td><span class="pill {{ pill(o.status) }}">{{ status_display(o.status) }}</span></td>
+      <td>
+        {% if o.boda %}
+          {{ (o.boda.user or {}).get('name','—') }}<br>
+          <span class="sub-text mono">{{ o.boda.plateNo }}</span>
+        {% elif o.status == 'PAID' and bodas %}
+          <form method="post" action="/orders/{{ o.id }}/assign" style="display:flex;gap:.4rem">
+            <select name="boda_id" class="form-select" style="font-size:.8rem;padding:.3rem .5rem">
+              <option value="" disabled selected>Assign rider</option>
+              {% for b in bodas %}
+              <option value="{{ b.id }}">{{ (b.user or {}).get('name','?') }} · {{ b.plateNo }}</option>
+              {% endfor %}
+            </select>
+            <button class="btn btn-primary btn-xs" type="submit">Go</button>
+          </form>
+        {% else %}
+          <span style="color:var(--muted)">—</span>
+        {% endif %}
+      </td>
+      <td class="sub-text">{{ fmt_date(o.createdAt) }}</td>
+      <td><a href="/orders/{{ o.id }}" class="btn btn-outline btn-xs">Details</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state"><span class="empty-icon">📭</span><p class="empty-title">No orders match this filter</p></div>
+{% endif %}
+
+{% if pag.pages > 1 %}
+<div class="pagination">
+  <a href="?status={{ current }}&page={{ pag.page - 1 }}" class="page-btn" aria-disabled="{{ 'true' if not pag.has_prev }}">&#8592; Prev</a>
+  <span class="page-info">Page {{ pag.page }} of {{ pag.pages }} &middot; {{ pag.total }} total</span>
+  <a href="?status={{ current }}&page={{ pag.page + 1 }}" class="page-btn" aria-disabled="{{ 'true' if not pag.has_next }}">Next &#8594;</a>
+</div>
+{% endif %}
+
+{% endblock %}

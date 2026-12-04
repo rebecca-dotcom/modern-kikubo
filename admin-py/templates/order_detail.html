@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Order #{{ order.id[-6:]|upper }} — Kikubo Admin{% endblock %}
+{% block heading %}Order #{{ order.id[-6:]|upper }}{% endblock %}
+
+{% block top_actions %}
+<a href="/orders" class="btn btn-outline btn-sm">← Back to Orders</a>
+{% endblock %}
+
+{% block content %}
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;max-width:800px">
+
+  <div class="box">
+    <p class="section-title" style="margin-top:0">Order Info</p>
+    <div class="detail-row"><span class="dk">Order ID</span><span class="dv mono">#{{ order.id[-6:]|upper }}</span></div>
+    <div class="detail-row"><span class="dk">Status</span><span class="dv"><span class="pill {{ pill(order.status) }}">{{ status_display(order.status) }}</span></span></div>
+    <div class="detail-row"><span class="dk">Amount</span><span class="dv"><strong>UGX {{ fmt(order.totalAmount) }}</strong></span></div>
+    <div class="detail-row"><span class="dk">Delivery Fee</span><span class="dv">UGX {{ fmt(order.deliveryFee) }}</span></div>
+    <div class="detail-row"><span class="dk">Address</span><span class="dv">{{ order.deliveryAddress }}</span></div>
+    <div class="detail-row"><span class="dk">Date</span><span class="dv">{{ fmt_date(order.createdAt) }}</span></div>
+  </div>
+
+  <div class="box">
+    <p class="section-title" style="margin-top:0">Parties</p>
+    <div class="detail-row"><span class="dk">Buyer</span><span class="dv"><strong>{{ (order.buyer or {}).get('name','—') }}</strong></span></div>
+    <div class="detail-row"><span class="dk">Email</span><span class="dv sub-text">{{ (order.buyer or {}).get('email','—') }}</span></div>
+    <div class="detail-row"><span class="dk">Vendor</span><span class="dv">{{ (order.vendor or {}).get('shopName','—') }}</span></div>
+    {% if order.boda %}
+    <div class="detail-row"><span class="dk">Rider</span><span class="dv">{{ (order.boda.user or {}).get('name','—') }}</span></div>
+    <div class="detail-row"><span class="dk">Plate No.</span><span class="dv mono">{{ order.boda.plateNo }}</span></div>
+    {% else %}
+    <div class="detail-row"><span class="dk">Rider</span><span class="dv" style="color:var(--muted)">Not assigned</span></div>
+    {% endif %}
+  </div>
+
+  {% if order.payment %}
+  <div class="box">
+    <p class="section-title" style="margin-top:0">Payment</p>
+    <div class="detail-row"><span class="dk">Status</span><span class="dv"><span class="pill {{ pill(order.payment.status) }}">{{ order.payment.status }}</span></span></div>
+    <div class="detail-row"><span class="dk">Method</span><span class="dv">{{ order.payment.method }}</span></div>
+    <div class="detail-row"><span class="dk">Reference</span><span class="dv mono sub-text">{{ order.payment.reference or '—' }}</span></div>
+  </div>
+  {% endif %}
+
+  {% if order.status == 'PAID' and bodas %}
+  <div class="box">
+    <p class="section-title" style="margin-top:0">Assign Rider</p>
+    <form method="post" action="/orders/{{ order.id }}/assign" style="display:flex;gap:.5rem;align-items:flex-end">
+      <div class="form-group" style="flex:1;margin:0">
+        <label class="form-label">Select rider</label>
+        <select name="boda_id" class="form-select">
+          {% for b in bodas %}
+          <option value="{{ b.id }}">{{ (b.user or {}).get('name','?') }} · {{ b.plateNo }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button class="btn btn-primary btn-sm" type="submit">Assign</button>
+    </form>
+  </div>
+  {% endif %}
+
+</div>
+{% endblock %}

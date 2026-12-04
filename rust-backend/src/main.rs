@@ -18,6 +18,7 @@
 
 use actix_cors::Cors;
 use actix_web::{web, App, HttpServer};
+use tokio::sync::broadcast;
 use tracing_actix_web::TracingLogger;
 
 mod config;
@@ -63,6 +64,8 @@ async fn main() -> std::io::Result<()> {
     // Wrap shared state in web::Data so Actix can inject it into handlers.
     let pool_data     = web::Data::new(pool);
     let settings_data = web::Data::new(settings.clone());
+    let (broadcast_tx, _) = broadcast::channel::<String>(256);
+    let broadcast_data    = web::Data::new(broadcast_tx);
 
     HttpServer::new(move || {
         // CORS: allow requests only from the configured frontend origin.
@@ -87,6 +90,7 @@ async fn main() -> std::io::Result<()> {
             // Inject shared state into all handlers.
             .app_data(pool_data.clone())
             .app_data(settings_data.clone())
+            .app_data(broadcast_data.clone())
 
             // Return a JSON error for malformed request bodies instead of plain text.
             .app_data(

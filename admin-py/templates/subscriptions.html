@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Subscriptions — Kikubo Admin{% endblock %}
+{% block heading %}Subscriptions{% endblock %}
+
+{% block top_actions %}
+<a href="/export/subscriptions" class="btn btn-dark btn-sm">⬇ Export CSV</a>
+{% endblock %}
+
+{% block content %}
+<div class="toolbar">
+  <div class="toolbar-left"><h2>{{ pag.total }} subscription{{ 's' if pag.total != 1 }}</h2></div>
+  <div class="toolbar-right">
+    <form method="get" action="/subscriptions" style="display:flex;gap:.5rem">
+      <select name="status" class="form-select" onchange="this.form.submit()">
+        <option value="ALL"    {% if current=='ALL'     %}selected{% endif %}>All statuses</option>
+        <option value="ACTIVE" {% if current=='ACTIVE'  %}selected{% endif %}>Active</option>
+        <option value="EXPIRED"{% if current=='EXPIRED' %}selected{% endif %}>Expired</option>
+        <option value="PENDING"{% if current=='PENDING' %}selected{% endif %}>Pending</option>
+      </select>
+    </form>
+  </div>
+</div>
+
+{% if subs %}
+<div class="table-wrap">
+  <table>
+    <thead><tr>
+      <th>Vendor</th><th>Owner</th><th>Plan</th>
+      <th>Amount</th><th>Status</th><th>Paid At</th><th>Expires</th>
+    </tr></thead>
+    <tbody>
+    {% for s in subs %}
+    <tr>
+      <td><strong>{{ (s.vendor or {}).get('shopName','—') }}</strong></td>
+      <td>
+        {{ ((s.vendor or {}).get('user') or {}).get('name','—') }}<br>
+        <span class="sub-text">{{ ((s.vendor or {}).get('user') or {}).get('email','') }}</span>
+      </td>
+      <td>{{ s.plan }}</td>
+      <td>UGX {{ fmt(s.amount) }}</td>
+      <td><span class="pill {{ pill(s.status) }}">{{ s.status }}</span></td>
+      <td class="sub-text">{{ fmt_date(s.paidAt) }}</td>
+      <td class="sub-text">{{ fmt_date(s.expiresAt) }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state"><span class="empty-icon">⭐</span><p class="empty-title">No subscriptions found</p></div>
+{% endif %}
+
+{% if pag.pages > 1 %}
+<div class="pagination">
+  <a href="?status={{ current }}&page={{ pag.page - 1 }}" class="page-btn" aria-disabled="{{ 'true' if not pag.has_prev }}">&#8592; Prev</a>
+  <span class="page-info">Page {{ pag.page }} of {{ pag.pages }} &middot; {{ pag.total }} total</span>
+  <a href="?status={{ current }}&page={{ pag.page + 1 }}" class="page-btn" aria-disabled="{{ 'true' if not pag.has_next }}">Next &#8594;</a>
+</div>
+{% endif %}
+
+{% endblock %}

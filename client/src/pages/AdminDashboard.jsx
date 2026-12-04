@@ -34,6 +34,8 @@ const PILL = {
   FAILED:    'pill-cancelled',
 };
 
+const PAGE_SIZE = 25;
+
 // ── StatCard ─────────────────────────────────────────────────────────────────
 function StatCard({ icon, num, label, accent, small }) {
   return (
@@ -128,6 +130,19 @@ function OrdersStatusChart({ orders }) {
   );
 }
 
+// ── Pagination controls ─────────────────────────────────────────────────────
+function Pagination({ page, total, perPage, onChange }) {
+  const pages = Math.max(1, Math.ceil(total / perPage));
+  if (pages <= 1) return null;
+  return (
+    <div className="admin-pagination">
+      <button className="page-btn" disabled={page <= 1} onClick={() => onChange(page - 1)}>&#8592; Prev</button>
+      <span className="page-info">Page {page} of {pages} &middot; {total} total</span>
+      <button className="page-btn" disabled={page >= pages} onClick={() => onChange(page + 1)}>Next &#8594;</button>
+    </div>
+  );
+}
+
 // ── Main dashboard ────────────────────────────────────────────────────────────
 export default function AdminDashboard() {
   const [searchParams] = useSearchParams();
@@ -148,6 +163,17 @@ export default function AdminDashboard() {
   const [vendorSearch,  setVendorSearch]  = useState('');
   const [subFilter,     setSubFilter]     = useState('ALL');
 
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [showRegRider,  setShowRegRider]  = useState(false);
+  const [riderForm,     setRiderForm]     = useState({ name: '', email: '', phone: '', password: '', plateNo: '' });
+  const [riderFormErr,  setRiderFormErr]  = useState('');
+  const [wsLive,        setWsLive]        = useState(false);
+
+  const [orderPage,  setOrderPage]  = useState(1);
+  const [vendorPage, setVendorPage] = useState(1);
+  const [subPage,    setSubPage]    = useState(1);
+  const [payPage,    setPayPage]    = useState(1);
+
   function reload() {
     setLoading(true); setError('');
     Promise.all([
@@ -161,6 +187,42 @@ export default function AdminDashboard() {
     ]).finally(() => setLoading(false));
   }
   useEffect(() => { reload(); }, []);
+
+  useEffect(() => {
+    const base = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api')
+      .replace(/\/api$/, '').replace(/^http/, 'ws');
+    const ws = new WebSocket(`${base}/ws`);
+    ws.onopen    = () => setWsLive(true);
+    ws.onclose   = () => setWsLive(false);
+    ws.onerror   = () => setWsLive(false);
+    ws.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.type === 'order_update' || msg.type === 'delivery_update') reload();
+      } catch (_) {}
+    };
+    return () => ws.close();
+  }, []);
+
+  async function registerRider(e) {
+    e.preventDefault();
+    setRiderFormErr('');
+    try {
+      await api.post('/admin/bodas', {
+        name:     riderForm.name,
+        email:    riderForm.email,
+        phone:    riderForm.phone || null,
+        password: riderForm.password,
+        plate_no: riderForm.plateNo,
+      });
+      setShowRegRider(false);
+      setRiderForm({ name: '', email: '', phone: '', password: '', plateNo: '' });
+      const r = await api.get('/admin/bodas');
+      setBodas(Array.isArray(r.data) ? r.data : []);
+    } catch (err) {
+      setRiderFormErr(err.response?.data?.error || 'Registration failed');
+    }
+  }
 
   async function toggleVendor(id, current) {
     setUpdating(id);
@@ -184,7 +246,7 @@ export default function AdminDashboard() {
 
   async function assignBoda(orderId, bodaId) {
     try {
-      await api.patch(`/delivery/${orderId}/assign`, { bodaId });
+      await api.patch(`/delivery/${orderId}/assign`, { boda_id: bodaId });
       const r = await api.get('/admin/orders');
       setOrders(Array.isArray(r.data) ? r.data : []);
     } catch (e) { alert(e.response?.data?.error || 'Failed to assign rider'); }
@@ -197,6 +259,11 @@ export default function AdminDashboard() {
         v.user?.name?.toLowerCase().includes(vendorSearch.toLowerCase()))
     : vendors;
   const filteredSubs = subFilter === 'ALL' ? subs : subs.filter(s => s.status === subFilter);
+
+  const pagedOrders   = filteredOrders.slice((orderPage - 1) * PAGE_SIZE, orderPage * PAGE_SIZE);
+  const pagedVendors  = filteredVendors.slice((vendorPage - 1) * PAGE_SIZE, vendorPage * PAGE_SIZE);
+  const pagedSubs     = filteredSubs.slice((subPage - 1) * PAGE_SIZE, subPage * PAGE_SIZE);
+  const pagedPayments = payments.slice((payPage - 1) * PAGE_SIZE, payPage * PAGE_SIZE);
 
   if (loading) return (
     <DashboardLayout title="Admin Dashboard">
@@ -277,7 +344,7 @@ export default function AdminDashboard() {
           <div className="admin-toolbar">
             <h2 className="dash-section-title" style={{ margin: 0 }}>Orders ({filteredOrders.length})</h2>
             <div className="admin-toolbar-right">
-              <select className="admin-select" value={orderFilter} onChange={e => setOrderFilter(e.target.value)}>
+              <select className="admin-select" value={orderFilter} onChange={e => { setOrderFilter(e.target.value); setOrderPage(1); }}>
                 <option value="ALL">All statuses</option>
                 {['PENDING','PAID','PREPARING','PICKED_UP','DELIVERED','CANCELLED'].map(s =>
                   <option key={s} value={s}>{s.replace('_', ' ')}</option>)}
@@ -300,7 +367,7 @@ export default function AdminDashboard() {
                     <th>Payment</th><th>Status</th><th>Rider</th><th>Date</th><th></th>
                   </tr></thead>
                   <tbody>
-                    {filteredOrders.map(o => (
+                    {pagedOrders.map(o => (
                       <tr key={o.id}>
                         <td className="mono">#{o.id.slice(-6).toUpperCase()}</td>
                         <td>
@@ -331,16 +398,7 @@ export default function AdminDashboard() {
                         <td>{fmtDate(o.createdAt)}</td>
                         <td>
                           <button className="admin-btn-view"
-                            onClick={() => alert(
-                              `Order #${o.id.slice(-6).toUpperCase()}\n` +
-                              `Buyer: ${o.buyer?.name} (${o.buyer?.email})\n` +
-                              `Vendor: ${o.vendor?.shopName}\n` +
-                              `Amount: UGX ${fmt(o.totalAmount)}\n` +
-                              `Delivery fee: UGX ${fmt(o.deliveryFee)}\n` +
-                              `Address: ${o.deliveryAddress}\n` +
-                              `Payment: ${o.payment?.status || 'None'} (${o.payment?.method || '—'})\n` +
-                              `Ref: ${o.payment?.reference || '—'}`
-                            )}>Details</button>
+                            onClick={() => setSelectedOrder(o)}>Details</button>
                         </td>
                       </tr>
                     ))}
@@ -348,6 +406,7 @@ export default function AdminDashboard() {
                 </table>
               </div>
             )}
+          <Pagination page={orderPage} total={filteredOrders.length} perPage={PAGE_SIZE} onChange={setOrderPage} />
         </div>
       )}
 
@@ -358,7 +417,7 @@ export default function AdminDashboard() {
             <h2 className="dash-section-title" style={{ margin: 0 }}>Vendors ({filteredVendors.length})</h2>
             <div className="admin-toolbar-right">
               <input className="admin-search" placeholder="Search shops or names…"
-                value={vendorSearch} onChange={e => setVendorSearch(e.target.value)} />
+                value={vendorSearch} onChange={e => { setVendorSearch(e.target.value); setVendorPage(1); }} />
             </div>
           </div>
 
@@ -372,7 +431,7 @@ export default function AdminDashboard() {
                     <th>Listings</th><th>Status</th><th>Actions</th>
                   </tr></thead>
                   <tbody>
-                    {filteredVendors.map(v => (
+                    {pagedVendors.map(v => (
                       <tr key={v.id}>
                         <td style={{ fontWeight: 700 }}>{v.shopName}</td>
                         <td>
@@ -396,15 +455,20 @@ export default function AdminDashboard() {
                 </table>
               </div>
             )}
+          <Pagination page={vendorPage} total={filteredVendors.length} perPage={PAGE_SIZE} onChange={setVendorPage} />
         </div>
       )}
 
       {/* ── RIDERS ───────────────────────────────────────────────────────── */}
       {tab === 'riders' && (
         <div>
-          <h2 className="dash-section-title" style={{ marginTop: '1rem', marginBottom: '1rem' }}>
-            Boda Riders ({bodas.length})
-          </h2>
+          <div className="admin-toolbar">
+            <h2 className="dash-section-title" style={{ margin: 0 }}>Boda Riders ({bodas.length})</h2>
+            <div className="admin-toolbar-right">
+              <button className="btn-dark" style={{ padding: '0.5rem 1rem', fontSize: '0.9rem' }}
+                onClick={() => setShowRegRider(true)}>+ Register Rider</button>
+            </div>
+          </div>
           {bodas.length === 0
             ? <div className="orders-empty-state"><span className="orders-empty-icon">🛵</span><p className="orders-empty-title">No riders registered</p></div>
             : (
@@ -450,7 +514,7 @@ export default function AdminDashboard() {
           <div className="admin-toolbar">
             <h2 className="dash-section-title" style={{ margin: 0 }}>Subscriptions ({filteredSubs.length})</h2>
             <div className="admin-toolbar-right">
-              <select className="admin-select" value={subFilter} onChange={e => setSubFilter(e.target.value)}>
+              <select className="admin-select" value={subFilter} onChange={e => { setSubFilter(e.target.value); setSubPage(1); }}>
                 <option value="ALL">All statuses</option>
                 <option value="ACTIVE">Active</option>
                 <option value="EXPIRED">Expired</option>
@@ -474,7 +538,7 @@ export default function AdminDashboard() {
                     <th>Amount</th><th>Status</th><th>Paid At</th><th>Expires</th>
                   </tr></thead>
                   <tbody>
-                    {filteredSubs.map(s => (
+                    {pagedSubs.map(s => (
                       <tr key={s.id}>
                         <td style={{ fontWeight: 700 }}>{s.vendor?.shopName}</td>
                         <td>{s.vendor?.user?.name}<br /><span className="admin-sub-text">{s.vendor?.user?.email}</span></td>
@@ -489,6 +553,7 @@ export default function AdminDashboard() {
                 </table>
               </div>
             )}
+          <Pagination page={subPage} total={filteredSubs.length} perPage={PAGE_SIZE} onChange={setSubPage} />
         </div>
       )}
 
@@ -516,7 +581,7 @@ export default function AdminDashboard() {
                     <th>Method</th><th>Status</th><th>Date</th>
                   </tr></thead>
                   <tbody>
-                    {payments.map(p => (
+                    {pagedPayments.map(p => (
                       <tr key={p.id}>
                         <td className="mono">{p.reference ? p.reference.slice(-12) : '—'}</td>
                         <td>{p.buyer?.name}<br /><span className="admin-sub-text">{p.buyer?.email}</span></td>
@@ -530,6 +595,7 @@ export default function AdminDashboard() {
                 </table>
               </div>
             )}
+          <Pagination page={payPage} total={payments.length} perPage={PAGE_SIZE} onChange={setPayPage} />
         </div>
       )}
 
@@ -601,6 +667,89 @@ export default function AdminDashboard() {
         </div>
       )}
 
+
+      {/* ── ORDER DETAIL MODAL ─────────────────────────────────────────── */}
+      {selectedOrder && (
+        <div className="modal-overlay" onClick={() => setSelectedOrder(null)}>
+          <div className="slide-over" onClick={e => e.stopPropagation()}>
+            <div className="slide-over-header">
+              <h3>Order #{selectedOrder.id.slice(-6).toUpperCase()}</h3>
+              <button className="slide-over-close" onClick={() => setSelectedOrder(null)}>✕</button>
+            </div>
+            <div className="slide-over-body">
+              <div className="detail-row"><span>Buyer</span><strong>{selectedOrder.buyer?.name}</strong></div>
+              <div className="detail-row"><span>Email</span><span className="admin-sub-text">{selectedOrder.buyer?.email}</span></div>
+              <div className="detail-row"><span>Vendor</span><strong>{selectedOrder.vendor?.shopName}</strong></div>
+              <div className="detail-row"><span>Amount</span><strong>UGX {fmt(selectedOrder.totalAmount)}</strong></div>
+              <div className="detail-row"><span>Delivery Fee</span><span>UGX {fmt(selectedOrder.deliveryFee)}</span></div>
+              <div className="detail-row"><span>Address</span><span>{selectedOrder.deliveryAddress}</span></div>
+              <div className="detail-row"><span>Status</span>
+                <span className={`order-status-pill ${PILL[selectedOrder.status] || 'pill-pending'}`}>
+                  {selectedOrder.status?.replace('_', ' ')}
+                </span>
+              </div>
+              {selectedOrder.boda && (
+                <div className="detail-row"><span>Rider</span>
+                  <span>{selectedOrder.boda.user?.name} · <span className="mono">{selectedOrder.boda.plateNo}</span></span>
+                </div>
+              )}
+              {selectedOrder.payment && (
+                <>
+                  <div className="detail-row"><span>Payment</span>
+                    <span className={`order-status-pill ${PILL[selectedOrder.payment.status] || 'pill-pending'}`}>
+                      {selectedOrder.payment.status}
+                    </span>
+                  </div>
+                  <div className="detail-row"><span>Method</span><span>{selectedOrder.payment.method}</span></div>
+                  <div className="detail-row"><span>Reference</span><span className="mono admin-sub-text">{selectedOrder.payment.reference || '—'}</span></div>
+                </>
+              )}
+              <div className="detail-row"><span>Date</span><span>{fmtDate(selectedOrder.createdAt)}</span></div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── REGISTER RIDER MODAL ──────────────────────────────────────── */}
+      {showRegRider && (
+        <div className="modal-overlay" onClick={() => setShowRegRider(false)}>
+          <div className="slide-over" onClick={e => e.stopPropagation()}>
+            <div className="slide-over-header">
+              <h3>Register Boda Rider</h3>
+              <button className="slide-over-close" onClick={() => setShowRegRider(false)}>✕</button>
+            </div>
+            <div className="slide-over-body">
+              <form onSubmit={registerRider} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                {riderFormErr && <p style={{ color: '#c00', fontSize: '0.85rem', margin: 0 }}>{riderFormErr}</p>}
+                <label className="form-label">Full Name *
+                  <input className="form-input" required value={riderForm.name}
+                    onChange={e => setRiderForm(f => ({ ...f, name: e.target.value }))} />
+                </label>
+                <label className="form-label">Email *
+                  <input className="form-input" type="email" required value={riderForm.email}
+                    onChange={e => setRiderForm(f => ({ ...f, email: e.target.value }))} />
+                </label>
+                <label className="form-label">Phone
+                  <input className="form-input" value={riderForm.phone}
+                    onChange={e => setRiderForm(f => ({ ...f, phone: e.target.value }))} />
+                </label>
+                <label className="form-label">Password *
+                  <input className="form-input" type="password" required value={riderForm.password}
+                    onChange={e => setRiderForm(f => ({ ...f, password: e.target.value }))} />
+                </label>
+                <label className="form-label">Plate Number *
+                  <input className="form-input" required placeholder="e.g. UAP 123X" value={riderForm.plateNo}
+                    onChange={e => setRiderForm(f => ({ ...f, plateNo: e.target.value }))} />
+                </label>
+                <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+                  <button type="button" className="btn-outline" onClick={() => setShowRegRider(false)}>Cancel</button>
+                  <button type="submit" className="btn-dark" style={{ padding: '0.5rem 1.25rem' }}>Register Rider</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
     </DashboardLayout>
   );

@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Vendors — Kikubo Admin{% endblock %}
+{% block heading %}Vendors{% endblock %}
+
+{% block content %}
+<div class="toolbar">
+  <div class="toolbar-left"><h2>{{ vendors|length }} vendor{{ 's' if vendors|length != 1 }}</h2></div>
+  <div class="toolbar-right">
+    <form method="get" action="/vendors" style="display:flex;gap:.5rem">
+      <input class="form-input" name="q" value="{{ q }}" placeholder="Search shops or names…" style="width:200px">
+      <button class="btn btn-primary btn-sm" type="submit">Search</button>
+      {% if q %}<a href="/vendors" class="btn btn-outline btn-sm">Clear</a>{% endif %}
+    </form>
+  </div>
+</div>
+
+{% if vendors %}
+<div class="table-wrap">
+  <table>
+    <thead><tr>
+      <th>Shop</th><th>Owner</th><th>Location</th><th>Listings</th><th>Status</th><th>Actions</th>
+    </tr></thead>
+    <tbody>
+    {% for v in vendors %}
+    <tr>
+      <td><strong>{{ v.shopName }}</strong></td>
+      <td>
+        {{ (v.user or {}).get('name','—') }}<br>
+        <span class="sub-text">{{ (v.user or {}).get('email','') }}</span>
+      </td>
+      <td>{{ v.location }}</td>
+      <td>{{ v.productCount or 0 }}</td>
+      <td>
+        {% if v.isActive %}<span class="badge-active">Active</span>
+        {% else %}<span class="badge-inactive">Inactive</span>{% endif %}
+      </td>
+      <td>
+        <form method="post" action="/vendors/{{ v.id }}/toggle" style="display:inline">
+          <input type="hidden" name="is_active" value="{{ 'false' if v.isActive else 'true' }}">
+          <button class="btn btn-sm {% if v.isActive %}btn-danger{% else %}btn-primary{% endif %}" type="submit">
+            {{ 'Deactivate' if v.isActive else 'Activate' }}
+          </button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state"><span class="empty-icon">🏪</span><p class="empty-title">No vendors found</p></div>
+{% endif %}
+
+{% endblock %}

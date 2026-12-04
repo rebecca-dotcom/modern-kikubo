@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Activity — Kikubo Admin{% endblock %}
+{% block heading %}Activity Feed{% endblock %}
+
+{% block content %}
+
+<p class="section-title" style="margin-top:0">Recent Registrations</p>
+{% if users %}
+<div class="table-wrap" style="margin-bottom:1.5rem">
+  <table>
+    <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th></tr></thead>
+    <tbody>
+    {% for u in users %}
+    <tr>
+      <td><strong>{{ u.name }}</strong></td>
+      <td class="sub-text">{{ u.email }}</td>
+      <td class="sub-text">{{ u.phone or '—' }}</td>
+      <td>
+        <span class="pill
+          {% if u.role == 'ADMIN' %}pill-preparing
+          {% elif u.role == 'VENDOR' %}pill-paid
+          {% elif u.role == 'BODA' %}pill-picked-up
+          {% else %}pill-pending{% endif %}">
+          {{ u.role }}
+        </span>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state" style="padding:1.5rem"><span class="empty-icon">👥</span><p class="empty-title">No users yet</p></div>
+{% endif %}
+
+<p class="section-title">Recent Subscriptions</p>
+{% if subs %}
+<div class="table-wrap" style="margin-bottom:1.5rem">
+  <table>
+    <thead><tr><th>Shop</th><th>Owner</th><th>Plan</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
+    <tbody>
+    {% for s in subs %}
+    <tr>
+      <td><strong>{{ (s.vendor or {}).get('shopName','—') }}</strong></td>
+      <td>{{ ((s.vendor or {}).get('user') or {}).get('name','—') }}</td>
+      <td>{{ s.plan }}</td>
+      <td>UGX {{ fmt(s.amount) }}</td>
+      <td><span class="pill {{ pill(s.status) }}">{{ s.status }}</span></td>
+      <td class="sub-text">{{ fmt_date(s.paidAt) }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state" style="padding:1.5rem"><span class="empty-icon">⭐</span><p class="empty-title">No subscriptions yet</p></div>
+{% endif %}
+
+<p class="section-title">Recent Deliveries</p>
+{% if deliveries %}
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Order</th><th>Rider</th><th>Plate</th><th>Status</th><th>Date</th></tr></thead>
+    <tbody>
+    {% for o in deliveries %}
+    <tr>
+      <td class="mono"><a href="/orders/{{ o.id }}" style="color:var(--green);text-decoration:none">#{{ o.id[-6:]|upper }}</a></td>
+      <td>{{ (o.boda.user or {}).get('name','—') }}</td>
+      <td class="mono sub-text">{{ o.boda.plateNo }}</td>
+      <td><span class="pill {{ pill(o.status) }}">{{ status_display(o.status) }}</span></td>
+      <td class="sub-text">{{ fmt_date(o.createdAt) }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state" style="padding:1.5rem"><span class="empty-icon">🛵</span><p class="empty-title">No deliveries yet</p></div>
+{% endif %}
+
+{% endblock %}

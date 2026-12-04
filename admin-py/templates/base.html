@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Kikubo Admin{% endblock %}</title>
+<style>
+:root {
+  --green:#2F7D5B; --green-light:#e8f5ef; --green-dark:#1e5a40;
+  --dark:#111; --bg:#f4f6f9; --card:#fff;
+  --border:#e4e8ef; --muted:#8a94a6;
+  --danger:#dc2626; --warning:#d97706; --info:#2563eb; --purple:#7c3aed;
+  --radius:10px; --shadow:0 1px 4px rgba(0,0,0,.07);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+     background:var(--bg);color:var(--dark);min-height:100vh;display:flex}
+
+/* ── sidebar ── */
+.sidebar{width:220px;min-height:100vh;background:var(--dark);
+         display:flex;flex-direction:column;flex-shrink:0;position:fixed;top:0;left:0;bottom:0}
+.sidebar-logo{padding:1.5rem 1.25rem 1rem;border-bottom:1px solid #2a2a2a}
+.sidebar-logo h1{color:#fff;font-size:1.1rem;font-weight:800;letter-spacing:-.3px}
+.sidebar-logo span{color:var(--green);font-size:.7rem;font-weight:600;letter-spacing:.5px;text-transform:uppercase}
+.sidebar-nav{flex:1;padding:.75rem 0}
+.sidebar-nav a{display:flex;align-items:center;gap:.7rem;padding:.6rem 1.25rem;
+               color:#aaa;text-decoration:none;font-size:.88rem;font-weight:500;
+               border-left:3px solid transparent;transition:all .15s}
+.sidebar-nav a:hover{color:#fff;background:rgba(255,255,255,.04)}
+.sidebar-nav a.active{color:#fff;background:rgba(47,125,91,.18);border-left-color:var(--green)}
+.sidebar-nav .nav-icon{font-size:1rem;width:20px;text-align:center}
+.sidebar-footer{padding:1rem 1.25rem;border-top:1px solid #222}
+.sidebar-footer a{color:#666;font-size:.8rem;text-decoration:none}
+.sidebar-footer a:hover{color:#fff}
+.user-name{color:#888;font-size:.78rem;margin-bottom:.4rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ── main content ── */
+.main{margin-left:220px;flex:1;min-height:100vh;display:flex;flex-direction:column}
+.top-bar{background:var(--card);border-bottom:1px solid var(--border);
+         padding:.85rem 2rem;display:flex;align-items:center;justify-content:space-between;
+         position:sticky;top:0;z-index:10}
+.top-bar h2{font-size:1.1rem;font-weight:700}
+.content{padding:2rem;flex:1}
+
+/* ── stat cards ── */
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:1rem;margin-bottom:1.5rem}
+.stat-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+           padding:1.25rem;box-shadow:var(--shadow)}
+.stat-card.accent{background:var(--green);color:#fff;border-color:var(--green)}
+.stat-card.accent .stat-num,.stat-card.accent .stat-label{color:#fff}
+.stat-icon{font-size:1.3rem;display:block;margin-bottom:.5rem}
+.stat-num{font-size:1.6rem;font-weight:800;line-height:1;margin-bottom:.3rem}
+.stat-num.sm{font-size:1.1rem}
+.stat-label{font-size:.75rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+
+/* ── section heading ── */
+.section-title{font-size:.85rem;font-weight:700;text-transform:uppercase;
+               letter-spacing:.5px;color:var(--muted);margin:1.75rem 0 .85rem}
+
+/* ── card box ── */
+.box{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+     padding:1.25rem;box-shadow:var(--shadow);margin-bottom:1.5rem}
+
+/* ── bar chart ── */
+.bar-chart-wrap{display:flex;align-items:flex-end;height:160px;gap:6px;padding-top:24px;position:relative}
+.bar-col{display:flex;flex-direction:column;align-items:center;flex:1;height:100%;justify-content:flex-end}
+.bar-block{border-radius:4px 4px 0 0;min-height:3px;width:100%;transition:height .3s}
+.bar-top-label{font-size:9px;font-weight:700;margin-bottom:3px}
+.bar-bottom-label{font-size:9px;color:var(--muted);margin-top:4px;line-height:1.3;text-align:center}
+.chart-empty{color:var(--muted);font-size:.85rem;padding:2rem;text-align:center}
+
+/* ── toolbar ── */
+.toolbar{display:flex;align-items:center;justify-content:space-between;
+         flex-wrap:wrap;gap:.75rem;margin-bottom:1rem}
+.toolbar-left h2{font-size:1rem;font-weight:700}
+.toolbar-right{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+
+/* ── table ── */
+.table-wrap{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+            overflow:auto;box-shadow:var(--shadow)}
+table{width:100%;border-collapse:collapse;min-width:600px}
+th{background:#f9fafb;font-size:.75rem;font-weight:700;text-transform:uppercase;
+   letter-spacing:.4px;color:var(--muted);padding:.7rem 1rem;text-align:left;
+   border-bottom:2px solid var(--border)}
+td{padding:.7rem 1rem;border-bottom:1px solid #f3f4f6;font-size:.88rem;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:#fafafa}
+.mono{font-family:'SF Mono','Fira Code',monospace;font-size:.82rem}
+.sub-text{font-size:.78rem;color:var(--muted)}
+
+/* ── pills ── */
+.pill{display:inline-block;padding:.2rem .6rem;border-radius:999px;font-size:.72rem;font-weight:700;white-space:nowrap}
+.pill-pending  {background:#fef3c7;color:#92400e}
+.pill-paid     {background:#d1fae5;color:#065f46}
+.pill-preparing{background:#dbeafe;color:#1e40af}
+.pill-picked-up{background:#ede9fe;color:#4c1d95}
+.pill-delivered{background:#d1fae5;color:#065f46}
+.pill-cancelled{background:#fee2e2;color:#991b1b}
+.pill-danger   {background:#fee2e2;color:#991b1b}
+.badge-active  {background:var(--green-light);color:var(--green-dark);padding:.2rem .7rem;border-radius:999px;font-size:.72rem;font-weight:700}
+.badge-inactive{background:#f3f4f6;color:#6b7280;padding:.2rem .7rem;border-radius:999px;font-size:.72rem;font-weight:700}
+
+/* ── buttons ── */
+.btn{display:inline-flex;align-items:center;gap:.35rem;padding:.5rem 1rem;border:none;
+     border-radius:7px;font-size:.85rem;font-weight:600;cursor:pointer;text-decoration:none;transition:opacity .15s}
+.btn:hover{opacity:.88}
+.btn-primary{background:var(--green);color:#fff}
+.btn-dark   {background:var(--dark);color:#fff}
+.btn-danger {background:var(--danger);color:#fff}
+.btn-outline{background:transparent;color:var(--dark);border:1.5px solid var(--border)}
+.btn-sm     {padding:.3rem .7rem;font-size:.78rem}
+.btn-xs     {padding:.2rem .55rem;font-size:.72rem}
+
+/* ── form ── */
+.form-group{display:flex;flex-direction:column;gap:.35rem;margin-bottom:.85rem}
+.form-label{font-size:.82rem;font-weight:600;color:#444}
+.form-input{padding:.55rem .8rem;border:1.5px solid var(--border);border-radius:7px;
+            font-size:.88rem;font-family:inherit;outline:none;background:#fff}
+.form-input:focus{border-color:var(--green)}
+.form-select{padding:.5rem .75rem;border:1.5px solid var(--border);border-radius:7px;
+             font-size:.85rem;font-family:inherit;background:#fff;cursor:pointer}
+.form-select:focus{outline:none;border-color:var(--green)}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+
+/* ── alerts ── */
+.alert{padding:.75rem 1rem;border-radius:7px;font-size:.85rem;font-weight:500;margin-bottom:1rem}
+.alert-error{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}
+.alert-success{background:#d1fae5;color:#065f46;border:1px solid #6ee7b7}
+
+/* ── empty state ── */
+.empty-state{text-align:center;padding:3rem 1rem;color:var(--muted)}
+.empty-icon{font-size:2.5rem;display:block;margin-bottom:.75rem}
+.empty-title{font-weight:700;font-size:.95rem;color:#444;margin-bottom:.25rem}
+
+/* ── detail card ── */
+.detail-row{display:flex;justify-content:space-between;align-items:flex-start;
+            padding:.6rem 0;border-bottom:1px solid #f3f3f3;gap:1rem}
+.detail-row .dk{font-size:.8rem;color:var(--muted);white-space:nowrap;flex-shrink:0}
+.detail-row .dv{font-size:.88rem;text-align:right;word-break:break-word}
+
+/* ── pagination ── */
+.pagination{display:flex;align-items:center;justify-content:center;gap:1rem;
+            padding:.85rem 0 .25rem;border-top:1px solid var(--border);margin-top:.5rem}
+.page-btn{padding:.38rem .9rem;border:1.5px solid var(--border);background:#fff;
+          border-radius:7px;cursor:pointer;font-size:.82rem;font-weight:600;color:var(--dark);
+          text-decoration:none;transition:border-color .15s,color .15s}
+.page-btn:disabled,.page-btn[aria-disabled="true"]{opacity:.4;cursor:not-allowed;pointer-events:none}
+.page-btn:not(:disabled):hover{border-color:var(--green);color:var(--green)}
+.page-info{font-size:.8rem;color:var(--muted)}
+/* ── responsive ── */
+@media(max-width:768px){
+  .sidebar{width:0;overflow:hidden}
+  .main{margin-left:0}
+  .content{padding:1rem}
+  .form-row{grid-template-columns:1fr}
+  .stat-grid{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+</head>
+<body>
+
+<nav class="sidebar">
+  <div class="sidebar-logo">
+    <h1>🏪 Kikubo</h1>
+    <span>Admin Panel</span>
+  </div>
+  <div class="sidebar-nav">
+    <a href="/overview"      class="{% if active_tab=='overview'      %}active{% endif %}"><span class="nav-icon">📊</span>Overview</a>
+    <a href="/orders"        class="{% if active_tab=='orders'        %}active{% endif %}"><span class="nav-icon">📦</span>Orders</a>
+    <a href="/vendors"       class="{% if active_tab=='vendors'       %}active{% endif %}"><span class="nav-icon">🏪</span>Vendors</a>
+    <a href="/riders"        class="{% if active_tab=='riders'        %}active{% endif %}"><span class="nav-icon">🛵</span>Riders</a>
+    <a href="/subscriptions" class="{% if active_tab=='subscriptions' %}active{% endif %}"><span class="nav-icon">⭐</span>Subscriptions</a>
+    <a href="/payments"      class="{% if active_tab=='payments'      %}active{% endif %}"><span class="nav-icon">💳</span>Payments</a>
+    <a href="/activity"      class="{% if active_tab=='activity'      %}active{% endif %}"><span class="nav-icon">📋</span>Activity</a>
+  </div>
+  <div class="sidebar-footer">
+    <div class="user-name">{{ user_name }}</div>
+    <a href="/logout">Sign out</a>
+  </div>
+</nav>
+
+<div class="main">
+  <div class="top-bar">
+    <h2>{% block heading %}Dashboard{% endblock %}</h2>
+    <div>{% block top_actions %}{% endblock %}</div>
+  </div>
+  <div class="content">
+    {% block content %}{% endblock %}
+  </div>
+</div>
+
+</body>
+</html>

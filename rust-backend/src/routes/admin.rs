@@ -1,12 +1,23 @@
 use actix_web::{web, HttpResponse};
+use bcrypt::{hash, DEFAULT_COST};
 use serde::Deserialize;
 use sqlx::{PgPool, Row};
+use uuid::Uuid;
 
 use crate::{errors::AppError, middleware::auth::AuthUser};
 
 #[derive(Deserialize)]
 pub struct ActivateBody {
     pub is_active: bool,
+}
+
+#[derive(Deserialize)]
+pub struct RegisterBodaBody {
+    pub name:     String,
+    pub email:    String,
+    pub phone:    Option<String>,
+    pub password: String,
+    pub plate_no: String,
 }
 
 // ── 1. Platform stats ────────────────────────────────────────────────────────
@@ -356,4 +367,42 @@ pub async fn list_payments(
     .collect::<Vec<_>>();
 
     Ok(HttpResponse::Ok().json(payments))
+}
+
+// ── 10. Register new boda rider (admin only) ─────────────────────────────────
+pub async fn register_boda(
+    pool: web::Data<PgPool>,
+    auth: AuthUser,
+    body: web::Json<RegisterBodaBody>,
+) -> Result<HttpResponse, AppError> {
+    if auth.role != "ADMIN" { return Err(AppError::Forbidden); }
+
+    let hashed = hash(&body.password, DEFAULT_COST)
+        .map_err(|_| AppError::BadRequest("Password hashing failed".to_string()))?;
+    let user_id = Uuid::new_v4().to_string();
+    let boda_id = Uuid::new_v4().to_string();
+
+    sqlx::query(r#"
+        INSERT INTO "User" (id, name, email, phone, password, role)
+        VALUES ($1, $2, $3, $4, $5, 'BODA'::"Role")
+    "#)
+    .bind(&user_id)
+    .bind(&body.name)
+    .bind(&body.email)
+    .bind(&body.phone)
+    .bind(&hashed)
+    .execute(pool.as_ref()).await
+    .map_err(|_| AppError::BadRequest("Email already registered".to_string()))?;
+
+    sqlx::query(r#"INSERT INTO "Boda" (id, "userId", "plateNo") VALUES ($1, $2, $3)"#)
+        .bind(&boda_id)
+        .bind(&user_id)
+        .bind(&body.plate_no)
+        .execute(pool.as_ref()).await?;
+
+    Ok(HttpResponse::Created().json(serde_json::json!({
+        "success": true,
+        "bodaId":  boda_id,
+        "userId":  user_id,
+    })))
 }
