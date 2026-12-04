@@ -37,9 +37,13 @@ const PILL = {
 const PAGE_SIZE = 25;
 
 // ── StatCard ─────────────────────────────────────────────────────────────────
-function StatCard({ icon, num, label, accent, small }) {
+function StatCard({ icon, num, label, accent, small, onClick }) {
   return (
-    <div className={`stat-card${accent ? ' stat-card-accent' : ''}`}>
+    <div
+      className={`stat-card${accent ? ' stat-card-accent' : ''}${onClick ? ' stat-card-link' : ''}`}
+      onClick={onClick}
+      style={onClick ? { cursor: 'pointer' } : undefined}
+    >
       <span className="stat-icon">{icon}</span>
       <p className={`stat-num${small ? ' stat-num-sm' : ''}`}>{num}</p>
       <p className="stat-label">{label}</p>
@@ -50,20 +54,22 @@ function StatCard({ icon, num, label, accent, small }) {
 // ── Revenue bar chart (monthly subscription revenue) ─────────────────────────
 function RevenueChart({ data }) {
   const max = Math.max(...data.map(d => Number(d.amount)), 1);
-  const W = 480, H = 180;
-  const PAD = { top: 16, right: 10, bottom: 44, left: 56 };
+  const W = 480, H = 190;
+  const PAD = { top: 20, right: 10, bottom: 50, left: 60 };
   const iw = W - PAD.left - PAD.right;
   const ih = H - PAD.top - PAD.bottom;
   const bw = Math.floor(iw / (data.length || 1));
-  const gap = 8;
+  const gap = 10;
+  const gridLines = [0, 0.25, 0.5, 0.75, 1];
   return (
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: W, fontFamily: 'inherit' }}>
-      {[0, 0.5, 1].map((f, i) => {
+      {gridLines.map((f, i) => {
         const y = PAD.top + ih * (1 - f);
         return (
           <g key={i}>
-            <line x1={PAD.left} x2={PAD.left + iw} y1={y} y2={y} stroke="#eee" strokeWidth="1" />
-            <text x={PAD.left - 5} y={y + 4} textAnchor="end" fontSize="9" fill="#aaa">
+            <line x1={PAD.left} x2={PAD.left + iw} y1={y} y2={y}
+              stroke={i === 0 ? '#ccc' : '#eee'} strokeWidth="1" />
+            <text x={PAD.left - 6} y={y + 4} textAnchor="end" fontSize="9" fill="#aaa">
               {f > 0 ? `${Math.round(max * f / 1000)}k` : '0'}
             </text>
           </g>
@@ -76,19 +82,21 @@ function RevenueChart({ data }) {
         const w = bw - gap;
         return (
           <g key={d.month}>
-            <rect x={x} y={y} width={w} height={h} rx="3" fill="#2F7D5B" opacity="0.85" />
-            <text x={x + w / 2} y={y - 4} textAnchor="middle" fontSize="8" fill="#2F7D5B" fontWeight="700">
-              {Math.round(Number(d.amount) / 1000)}k
+            <rect x={x} y={y} width={w} height={h} rx="4" fill="#2F7D5B" opacity="0.85" />
+            <text x={x + w / 2} y={y - 5} textAnchor="middle" fontSize="8" fill="#2F7D5B" fontWeight="700">
+              {Number(d.amount) >= 1000 ? `${Math.round(Number(d.amount) / 1000)}k` : d.amount}
             </text>
-            <text x={x + w / 2} y={H - PAD.bottom + 14} textAnchor="middle" fontSize="9" fill="#777">
+            <text x={x + w / 2} y={H - PAD.bottom + 15} textAnchor="middle" fontSize="10" fill="#555">
               {d.month.slice(5)}
             </text>
-            <text x={x + w / 2} y={H - PAD.bottom + 25} textAnchor="middle" fontSize="8" fill="#aaa">
+            <text x={x + w / 2} y={H - PAD.bottom + 27} textAnchor="middle" fontSize="9" fill="#aaa">
               {d.month.slice(0, 4)}
             </text>
           </g>
         );
       })}
+      <text x={12} y={PAD.top + ih / 2} textAnchor="middle" fontSize="9" fill="#aaa"
+        transform={`rotate(-90, 12, ${PAD.top + ih / 2})`}>UGX</text>
     </svg>
   );
 }
@@ -106,27 +114,37 @@ function OrdersStatusChart({ orders }) {
   const bw = Math.floor(iw / statuses.length);
   const gap = 8;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: W, fontFamily: 'inherit' }}>
-      {[0, 0.5, 1].map((f, i) => {
-        const y = PAD.top + ih * (1 - f);
-        return <line key={i} x1={PAD.left} x2={PAD.left + iw} y1={y} y2={y} stroke="#eee" strokeWidth="1" />;
-      })}
-      {counts.map(({ s, n }, i) => {
-        const h = max === 0 ? 0 : Math.max(2, (n / max) * ih);
-        const x = PAD.left + i * bw + gap / 2;
-        const y = PAD.top + ih - h;
-        const w = bw - gap;
-        return (
-          <g key={s}>
-            <rect x={x} y={y} width={w} height={h} rx="3" fill={colors[s]} opacity="0.9" />
-            {n > 0 && <text x={x + w / 2} y={y - 4} textAnchor="middle" fontSize="10" fill="#444">{n}</text>}
-            <text x={x + w / 2} y={H - PAD.bottom + 14} textAnchor="middle" fontSize="8" fill="#777">
-              {s.replace('_', ' ')}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: W, fontFamily: 'inherit' }}>
+        {[0, 0.5, 1].map((f, i) => {
+          const y = PAD.top + ih * (1 - f);
+          return <line key={i} x1={PAD.left} x2={PAD.left + iw} y1={y} y2={y} stroke="#eee" strokeWidth="1" />;
+        })}
+        {counts.map(({ s, n }, i) => {
+          const h = max === 0 ? 0 : Math.max(2, (n / max) * ih);
+          const x = PAD.left + i * bw + gap / 2;
+          const y = PAD.top + ih - h;
+          const w = bw - gap;
+          return (
+            <g key={s}>
+              <rect x={x} y={y} width={w} height={h} rx="3" fill={colors[s]} opacity="0.9" />
+              {n > 0 && <text x={x + w / 2} y={y - 4} textAnchor="middle" fontSize="10" fill="#444">{n}</text>}
+              <text x={x + w / 2} y={H - PAD.bottom + 14} textAnchor="middle" fontSize="8" fill="#777">
+                {s.replace('_', ' ')}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.5rem', marginTop: '.5rem' }}>
+        {counts.map(({ s, n }) => (
+          <span key={s} style={{ display: 'flex', alignItems: 'center', gap: '.3rem', fontSize: '.78rem', color: '#555' }}>
+            <span style={{ width: 10, height: 10, borderRadius: 2, background: colors[s], display: 'inline-block' }} />
+            {s.replace('_', ' ')}: <strong>{n}</strong>
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -145,8 +163,9 @@ function Pagination({ page, total, perPage, onChange }) {
 
 // ── Main dashboard ────────────────────────────────────────────────────────────
 export default function AdminDashboard() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const tab = searchParams.get('tab') || 'overview';
+  function setTab(t) { setSearchParams(t === 'overview' ? {} : { tab: t }); }
 
   const [stats,    setStats]    = useState(null);
   const [vendors,  setVendors]  = useState([]);
@@ -155,6 +174,7 @@ export default function AdminDashboard() {
   const [subs,     setSubs]     = useState([]);
   const [payments, setPayments] = useState([]);
   const [users,    setUsers]    = useState([]);
+  const [products, setProducts] = useState([]);
   const [loading,  setLoading]  = useState(true);
   const [updating, setUpdating] = useState(null);
   const [error,    setError]    = useState('');
@@ -162,6 +182,10 @@ export default function AdminDashboard() {
   const [orderFilter,   setOrderFilter]   = useState('ALL');
   const [vendorSearch,  setVendorSearch]  = useState('');
   const [subFilter,     setSubFilter]     = useState('ALL');
+  const [userRole,      setUserRole]      = useState('ALL');
+  const [userSearch,    setUserSearch]    = useState('');
+  const [productSearch, setProductSearch] = useState('');
+  const [productAvail,  setProductAvail]  = useState('ALL');
 
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [showRegRider,  setShowRegRider]  = useState(false);
@@ -169,21 +193,24 @@ export default function AdminDashboard() {
   const [riderFormErr,  setRiderFormErr]  = useState('');
   const [wsLive,        setWsLive]        = useState(false);
 
-  const [orderPage,  setOrderPage]  = useState(1);
-  const [vendorPage, setVendorPage] = useState(1);
-  const [subPage,    setSubPage]    = useState(1);
-  const [payPage,    setPayPage]    = useState(1);
+  const [orderPage,   setOrderPage]   = useState(1);
+  const [vendorPage,  setVendorPage]  = useState(1);
+  const [subPage,     setSubPage]     = useState(1);
+  const [payPage,     setPayPage]     = useState(1);
+  const [userPage,    setUserPage]    = useState(1);
+  const [productPage, setProductPage] = useState(1);
 
   function reload() {
     setLoading(true); setError('');
     Promise.all([
-      api.get('/admin/stats').then(r => setStats(r.data)).catch(() => {}),
+      api.get('/admin/stats').then(r => setStats(r.data)).catch(() => setStats({})),
       api.get('/admin/vendors').then(r => setVendors(Array.isArray(r.data) ? r.data : [])).catch(() => {}),
       api.get('/admin/orders').then(r => setOrders(Array.isArray(r.data) ? r.data : [])).catch(() => {}),
       api.get('/admin/bodas').then(r => setBodas(Array.isArray(r.data) ? r.data : [])).catch(() => {}),
       api.get('/admin/subscriptions').then(r => setSubs(Array.isArray(r.data) ? r.data : [])).catch(() => {}),
       api.get('/admin/payments').then(r => setPayments(Array.isArray(r.data) ? r.data : [])).catch(() => {}),
       api.get('/admin/users').then(r => setUsers(Array.isArray(r.data) ? r.data : [])).catch(() => {}),
+      api.get('/admin/products').then(r => setProducts(Array.isArray(r.data) ? r.data : [])).catch(() => {}),
     ]).finally(() => setLoading(false));
   }
   useEffect(() => { reload(); }, []);
@@ -227,7 +254,7 @@ export default function AdminDashboard() {
   async function toggleVendor(id, current) {
     setUpdating(id);
     try {
-      await api.patch(`/admin/vendors/${id}/activate`, { isActive: !current });
+      await api.patch(`/admin/vendors/${id}/activate`, { is_active: !current });
       const r = await api.get('/admin/vendors');
       setVendors(Array.isArray(r.data) ? r.data : []);
     } catch (e) { alert(e.response?.data?.error || 'Failed'); }
@@ -237,9 +264,19 @@ export default function AdminDashboard() {
   async function toggleBoda(id, current) {
     setUpdating(id);
     try {
-      await api.patch(`/admin/bodas/${id}/activate`, { isActive: !current });
+      await api.patch(`/admin/bodas/${id}/activate`, { is_active: !current });
       const r = await api.get('/admin/bodas');
       setBodas(Array.isArray(r.data) ? r.data : []);
+    } catch (e) { alert(e.response?.data?.error || 'Failed'); }
+    finally { setUpdating(null); }
+  }
+
+  async function toggleProduct(id) {
+    setUpdating(id);
+    try {
+      await api.patch(`/admin/products/${id}/toggle`);
+      const r = await api.get('/admin/products');
+      setProducts(Array.isArray(r.data) ? r.data : []);
     } catch (e) { alert(e.response?.data?.error || 'Failed'); }
     finally { setUpdating(null); }
   }
@@ -259,11 +296,25 @@ export default function AdminDashboard() {
         v.user?.name?.toLowerCase().includes(vendorSearch.toLowerCase()))
     : vendors;
   const filteredSubs = subFilter === 'ALL' ? subs : subs.filter(s => s.status === subFilter);
+  const filteredUsers = users.filter(u => {
+    const roleOk = userRole === 'ALL' || u.role === userRole;
+    const q = userSearch.toLowerCase();
+    const nameOk = !q || u.name?.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q);
+    return roleOk && nameOk;
+  });
+  const filteredProducts = products.filter(p => {
+    const q = productSearch.toLowerCase();
+    const titleOk = !q || p.title?.toLowerCase().includes(q);
+    const availOk = productAvail === 'ALL' || (productAvail === 'AVAILABLE' ? p.isAvailable : !p.isAvailable);
+    return titleOk && availOk;
+  });
 
   const pagedOrders   = filteredOrders.slice((orderPage - 1) * PAGE_SIZE, orderPage * PAGE_SIZE);
   const pagedVendors  = filteredVendors.slice((vendorPage - 1) * PAGE_SIZE, vendorPage * PAGE_SIZE);
   const pagedSubs     = filteredSubs.slice((subPage - 1) * PAGE_SIZE, subPage * PAGE_SIZE);
   const pagedPayments = payments.slice((payPage - 1) * PAGE_SIZE, payPage * PAGE_SIZE);
+  const pagedUsers    = filteredUsers.slice((userPage - 1) * PAGE_SIZE, userPage * PAGE_SIZE);
+  const pagedProducts = filteredProducts.slice((productPage - 1) * PAGE_SIZE, productPage * PAGE_SIZE);
 
   if (loading) return (
     <DashboardLayout title="Admin Dashboard">
@@ -275,16 +326,28 @@ export default function AdminDashboard() {
     <DashboardLayout title="Admin Dashboard">
     <div className="dashboard">
 
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '.5rem' }}>
+        <span className={`ws-live-dot ${wsLive ? 'ws-live' : 'ws-offline'}`}>
+          {wsLive ? '● Live' : '○ Offline'}
+        </span>
+      </div>
+
       {/* ── OVERVIEW ─────────────────────────────────────────────────────── */}
       {tab === 'overview' && (
         <div>
+          {error && <div className="dash-error">{error}</div>}
           <div className="dash-stats admin-stats-6">
-            <StatCard icon="👥" num={stats?.total_users ?? '—'} label="Total Users" />
-            <StatCard icon="🏪" num={stats?.vendors      ?? '—'} label="Vendors" />
-            <StatCard icon="🛒" num={stats?.buyers       ?? '—'} label="Buyers" />
-            <StatCard icon="🛵" num={stats?.boda_count   ?? '—'} label="Boda Riders" />
-            <StatCard icon="📦" num={stats?.orders       ?? '—'} label="Total Orders" />
-            <StatCard icon="⭐" num={stats?.active_subs  ?? '—'} label="Active Subs" accent />
+            <StatCard icon="👥" num={stats?.total_users ?? 0} label="Total Users"
+              onClick={() => setTab('users')} />
+            <StatCard icon="🏪" num={stats?.vendors      ?? 0} label="Vendors"
+              onClick={() => setTab('vendors')} />
+            <StatCard icon="🛒" num={stats?.buyers       ?? 0} label="Buyers" />
+            <StatCard icon="🛵" num={stats?.boda_count   ?? 0} label="Boda Riders"
+              onClick={() => setTab('riders')} />
+            <StatCard icon="📦" num={stats?.orders       ?? 0} label="Total Orders"
+              onClick={() => setTab('orders')} />
+            <StatCard icon="⭐" num={stats?.active_subs  ?? 0} label="Active Subs" accent
+              onClick={() => setTab('subscriptions')} />
           </div>
 
           <h2 className="dash-section-title" style={{ marginTop: '2rem' }}>Subscription Revenue</h2>
@@ -315,9 +378,9 @@ export default function AdminDashboard() {
             : (
               <div className="admin-table-wrap">
                 <table className="admin-table">
-                  <thead><tr><th>ID</th><th>Buyer</th><th>Vendor</th><th>Amount</th><th>Payment</th><th>Status</th><th>Date</th></tr></thead>
+                  <thead><tr><th>ID</th><th>Buyer</th><th>Vendor</th><th>Amount</th><th>Payment</th><th>Status</th><th>Date</th><th></th></tr></thead>
                   <tbody>
-                    {orders.slice(0, 10).map(o => (
+                    {orders.slice(0, 5).map(o => (
                       <tr key={o.id}>
                         <td className="mono">#{o.id.slice(-6).toUpperCase()}</td>
                         <td>{o.buyer?.name || '—'}</td>
@@ -329,10 +392,18 @@ export default function AdminDashboard() {
                         </td>
                         <td><span className={`order-status-pill ${PILL[o.status] || 'pill-pending'}`}>{o.status?.replace('_', ' ')}</span></td>
                         <td>{fmtDate(o.createdAt)}</td>
+                        <td><button className="admin-btn-view" onClick={() => setSelectedOrder(o)}>View</button></td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+                {orders.length > 5 && (
+                  <div style={{ textAlign: 'center', padding: '.75rem' }}>
+                    <button className="admin-btn-view" onClick={() => setTab('orders')}>
+                      View all {orders.length} orders →
+                    </button>
+                  </div>
+                )}
               </div>
             )}
         </div>
@@ -599,70 +670,195 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* ── ACTIVITY ─────────────────────────────────────────────────────── */}
-      {tab === 'activity' && (
+      {/* ── USERS ────────────────────────────────────────────────────────── */}
+      {tab === 'users' && (
         <div>
-          <h2 className="dash-section-title">Recent Registrations</h2>
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th></tr></thead>
-              <tbody>
-                {users.slice(0, 20).map(u => (
-                  <tr key={u.id}>
-                    <td style={{ fontWeight: 600 }}>{u.name}</td>
-                    <td>{u.email}</td>
-                    <td>{u.phone}</td>
-                    <td>
-                      <span className={`order-status-pill ${
-                        u.role === 'ADMIN' ? 'pill-preparing' :
-                        u.role === 'VENDOR' ? 'pill-paid' :
-                        u.role === 'BODA'   ? 'pill-picked-up' : 'pill-pending'
-                      }`}>{u.role}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="admin-toolbar">
+            <h2 className="dash-section-title" style={{ margin: 0 }}>Users ({filteredUsers.length})</h2>
+            <div className="admin-toolbar-right">
+              <input className="admin-search" placeholder="Search name or email…"
+                value={userSearch} onChange={e => { setUserSearch(e.target.value); setUserPage(1); }} />
+              <select className="admin-select" value={userRole}
+                onChange={e => { setUserRole(e.target.value); setUserPage(1); }}>
+                <option value="ALL">All roles</option>
+                <option value="ADMIN">Admin</option>
+                <option value="VENDOR">Vendor</option>
+                <option value="BUYER">Buyer</option>
+                <option value="BODA">Rider</option>
+              </select>
+            </div>
           </div>
+          {filteredUsers.length === 0
+            ? <div className="orders-empty-state"><span className="orders-empty-icon">👤</span><p className="orders-empty-title">No users found</p></div>
+            : (
+              <div className="admin-table-wrap">
+                <table className="admin-table">
+                  <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th></tr></thead>
+                  <tbody>
+                    {pagedUsers.map(u => (
+                      <tr key={u.id}>
+                        <td>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '.5rem' }}>
+                            <span style={{ width: 28, height: 28, borderRadius: '50%', background: '#2F7D5B', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '.8rem', fontWeight: 700, flexShrink: 0 }}>
+                              {u.name?.[0]?.toUpperCase() || '?'}
+                            </span>
+                            <strong>{u.name}</strong>
+                          </span>
+                        </td>
+                        <td className="admin-sub-text">{u.email}</td>
+                        <td className="admin-sub-text">{u.phone || '—'}</td>
+                        <td>
+                          <span className={`order-status-pill ${
+                            u.role === 'ADMIN' ? 'pill-preparing' :
+                            u.role === 'VENDOR' ? 'pill-paid' :
+                            u.role === 'BODA'   ? 'pill-picked-up' : 'pill-pending'
+                          }`}>{u.role}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <Pagination page={userPage} total={filteredUsers.length} perPage={PAGE_SIZE} onChange={setUserPage} />
+              </div>
+            )}
+        </div>
+      )}
 
-          <h2 className="dash-section-title" style={{ marginTop: '2rem' }}>Recent Subscriptions</h2>
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead><tr><th>Shop</th><th>Owner</th><th>Plan</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
-              <tbody>
-                {subs.slice(0, 10).map(s => (
-                  <tr key={s.id}>
-                    <td style={{ fontWeight: 600 }}>{s.vendor?.shopName}</td>
-                    <td>{s.vendor?.user?.name}</td>
-                    <td>{s.plan}</td>
-                    <td>UGX {fmt(s.amount)}</td>
-                    <td><span className={`order-status-pill ${PILL[s.status] || 'pill-pending'}`}>{s.status}</span></td>
-                    <td>{fmtDate(s.paidAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {/* ── PRODUCTS ─────────────────────────────────────────────────────── */}
+      {tab === 'products' && (
+        <div>
+          <div className="admin-toolbar">
+            <h2 className="dash-section-title" style={{ margin: 0 }}>Products ({filteredProducts.length})</h2>
+            <div className="admin-toolbar-right">
+              <input className="admin-search" placeholder="Search titles…"
+                value={productSearch} onChange={e => { setProductSearch(e.target.value); setProductPage(1); }} />
+              <select className="admin-select" value={productAvail}
+                onChange={e => { setProductAvail(e.target.value); setProductPage(1); }}>
+                <option value="ALL">All listings</option>
+                <option value="AVAILABLE">Available</option>
+                <option value="HIDDEN">Hidden</option>
+              </select>
+            </div>
           </div>
+          {filteredProducts.length === 0
+            ? <div className="orders-empty-state"><span className="orders-empty-icon">🛍️</span><p className="orders-empty-title">No products found</p></div>
+            : (
+              <div className="admin-table-wrap">
+                <table className="admin-table">
+                  <thead><tr>
+                    <th>Product</th><th>Vendor</th><th>Price</th>
+                    <th>Category</th><th>Status</th><th>Date</th><th>Actions</th>
+                  </tr></thead>
+                  <tbody>
+                    {pagedProducts.map(p => (
+                      <tr key={p.id}>
+                        <td>
+                          <span style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
+                            {p.photos?.[0]
+                              ? <img src={p.photos[0]} alt="" style={{ width: 36, height: 36, objectFit: 'cover', borderRadius: 4, flexShrink: 0 }} />
+                              : <span style={{ width: 36, height: 36, background: '#f0f0f0', borderRadius: 4, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1rem', flexShrink: 0 }}>🛍️</span>}
+                            <strong style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.title}</strong>
+                          </span>
+                        </td>
+                        <td>{p.vendor?.shopName || '—'}<br /><span className="admin-sub-text">{p.vendor?.user?.name}</span></td>
+                        <td>UGX {fmt(p.price)}</td>
+                        <td>{p.category || '—'}</td>
+                        <td><span className={`status-badge ${p.isAvailable ? 'active' : 'inactive'}`}>{p.isAvailable ? 'Available' : 'Hidden'}</span></td>
+                        <td>{fmtDate(p.createdAt)}</td>
+                        <td>
+                          <button className="admin-btn-toggle"
+                            style={{ background: p.isAvailable ? '#c00' : '#2F7D5B' }}
+                            disabled={updating === p.id}
+                            onClick={() => toggleProduct(p.id)}>
+                            {updating === p.id ? '…' : p.isAvailable ? 'Hide' : 'Show'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <Pagination page={productPage} total={filteredProducts.length} perPage={PAGE_SIZE} onChange={setProductPage} />
+              </div>
+            )}
+        </div>
+      )}
 
-          <h2 className="dash-section-title" style={{ marginTop: '2rem' }}>Recent Deliveries</h2>
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead><tr><th>Order</th><th>Rider</th><th>Plate</th><th>Status</th><th>Date</th></tr></thead>
-              <tbody>
-                {orders.filter(o => o.boda).slice(0, 10).map(o => (
-                  <tr key={o.id}>
-                    <td className="mono">#{o.id.slice(-6).toUpperCase()}</td>
-                    <td>{o.boda?.user?.name}</td>
-                    <td className="mono">{o.boda?.plateNo}</td>
-                    <td><span className={`order-status-pill ${PILL[o.status] || 'pill-pending'}`}>{o.status?.replace('_', ' ')}</span></td>
-                    <td>{fmtDate(o.createdAt)}</td>
-                  </tr>
-                ))}
-                {orders.filter(o => o.boda).length === 0 && (
-                  <tr><td colSpan="5" className="admin-muted" style={{ padding: '1rem', textAlign: 'center' }}>No assigned deliveries yet</td></tr>
-                )}
-              </tbody>
-            </table>
+      {/* ── REPORTS ──────────────────────────────────────────────────────── */}
+      {tab === 'reports' && (
+        <div>
+          <h2 className="dash-section-title" style={{ marginTop: 0 }}>Platform Summary</h2>
+          <div className="dash-stats admin-stats-4" style={{ marginBottom: '1.5rem' }}>
+            <StatCard icon="👤" num={users.length}    label="Registered Users" />
+            <StatCard icon="🏪" num={vendors.length}  label="Total Vendors" />
+            <StatCard icon="📦" num={orders.length}   label="Total Orders" />
+            <StatCard icon="💳" num={payments.length} label="Total Payments" />
+          </div>
+          <div className="dash-stats admin-stats-4" style={{ marginBottom: '2rem' }}>
+            <StatCard icon="🛍️" num={products.length}  label="Total Listings" />
+            <StatCard icon="🛵" num={bodas.length}     label="Total Riders" />
+            <StatCard icon="⭐" num={subs.length}      label="All Subscriptions" />
+            <StatCard icon="💰" num={`UGX ${fmt(stats?.sub_revenue_total)}`} label="Total Revenue" small />
+          </div>
+          <h2 className="dash-section-title">Export Data</h2>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
+            {[
+              { label: 'Orders CSV', icon: '📦', action: () => csvDownload('orders.csv', orders, ['id','status','totalAmount','deliveryAddress','createdAt']) },
+              { label: 'Subscriptions CSV', icon: '⭐', action: () => csvDownload('subscriptions.csv', subs, ['id','plan','status','amount','paidAt','expiresAt']) },
+              { label: 'Payments CSV', icon: '💳', action: () => csvDownload('payments.csv', payments, ['id','amount','method','status','reference','createdAt']) },
+              { label: 'Users CSV', icon: '👤', action: () => csvDownload('users.csv', users, ['id','name','email','phone','role']) },
+              { label: 'Vendors CSV', icon: '🏪', action: () => csvDownload('vendors.csv', vendors.map(v => ({ id: v.id, shop: v.shopName, owner: v.user?.name, email: v.user?.email, active: v.isActive, listings: v.productCount })), ['id','shop','owner','email','active','listings']) },
+              { label: 'Riders CSV', icon: '🛵', action: () => csvDownload('riders.csv', bodas.map(b => ({ id: b.id, name: b.user?.name, phone: b.user?.phone, plate: b.plateNo, active: b.isActive })), ['id','name','phone','plate','active']) },
+            ].map(({ label, icon, action }) => (
+              <button key={label} onClick={action}
+                style={{ display: 'flex', alignItems: 'center', gap: '.75rem', padding: '1rem 1.25rem', background: '#fff', border: '1.5px solid #e4e8ef', borderRadius: 10, cursor: 'pointer', fontSize: '.9rem', fontWeight: 600, color: '#333' }}
+                onMouseOver={e => e.currentTarget.style.borderColor = '#2F7D5B'}
+                onMouseOut={e => e.currentTarget.style.borderColor = '#e4e8ef'}>
+                <span style={{ fontSize: '1.4rem' }}>{icon}</span>
+                {label}
+              </button>
+            ))}
+          </div>
+          <h2 className="dash-section-title">Orders by Status</h2>
+          <div className="admin-chart-card">
+            {orders.length > 0
+              ? <OrdersStatusChart orders={orders} />
+              : <p className="dash-empty" style={{ margin: 0 }}>No orders yet.</p>}
+          </div>
+        </div>
+      )}
+
+      {/* ── SETTINGS ─────────────────────────────────────────────────────── */}
+      {tab === 'settings' && (
+        <div>
+          <h2 className="dash-section-title" style={{ marginTop: 0 }}>Platform Settings</h2>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
+            {[
+              { label: 'Platform Name', value: 'Modern Kikubo Marketplace', icon: '🏪' },
+              { label: 'Currency', value: 'UGX (Ugandan Shilling)', icon: '💰' },
+              { label: 'Registered Users', value: users.length, icon: '👥' },
+              { label: 'Active Vendors', value: vendors.filter(v => v.isActive).length, icon: '✅' },
+              { label: 'Active Riders', value: bodas.filter(b => b.isActive).length, icon: '🛵' },
+              { label: 'Active Subscriptions', value: subs.filter(s => s.status === 'ACTIVE').length, icon: '⭐' },
+            ].map(({ label, value, icon }) => (
+              <div key={label} style={{ background: '#fff', border: '1.5px solid #e4e8ef', borderRadius: 10, padding: '1rem 1.25rem' }}>
+                <p style={{ fontSize: '.75rem', color: '#8a94a6', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: '.35rem' }}>{icon} {label}</p>
+                <p style={{ fontSize: '1.1rem', fontWeight: 700, color: '#111' }}>{value}</p>
+              </div>
+            ))}
+          </div>
+          <h2 className="dash-section-title">Quick Actions</h2>
+          <div style={{ display: 'flex', gap: '.75rem', flexWrap: 'wrap' }}>
+            {[
+              { label: 'Register New Rider', action: () => { setTab('riders'); setShowRegRider(true); } },
+              { label: 'View All Orders', action: () => setTab('orders') },
+              { label: 'View Vendors', action: () => setTab('vendors') },
+              { label: 'Export All Data', action: () => setTab('reports') },
+            ].map(({ label, action }) => (
+              <button key={label} onClick={action}
+                style={{ padding: '.6rem 1.1rem', background: '#2F7D5B', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: '.87rem', fontWeight: 600 }}>
+                {label}
+              </button>
+            ))}
           </div>
         </div>
       )}

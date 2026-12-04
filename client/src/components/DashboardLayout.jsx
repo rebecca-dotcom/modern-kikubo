@@ -23,12 +23,15 @@ const NAV = {
   ],
   ADMIN: [
     { to: '/admin',                        label: 'Dashboard',     icon: '⊞' },
-    { to: '/admin?tab=vendors',            label: 'Vendors',       icon: '👥' },
-    { to: '/admin?tab=orders',             label: 'Orders',        icon: '📦', notif: true },
-    { to: '/admin?tab=riders',             label: 'Riders',        icon: '🛵' },
-    { to: '/admin?tab=subscriptions',      label: 'Subscriptions', icon: '⭐' },
-    { to: '/admin?tab=payments',           label: 'Payments',      icon: '💳' },
-    { to: '/admin?tab=activity',           label: 'Activity',      icon: '📋' },
+    { to: '/admin?tab=users',             label: 'Users',          icon: '👤' },
+    { to: '/admin?tab=vendors',           label: 'Vendors',        icon: '🏪' },
+    { to: '/admin?tab=products',          label: 'Products',       icon: '🛍️' },
+    { to: '/admin?tab=orders',            label: 'Orders',         icon: '📦', notif: true },
+    { to: '/admin?tab=riders',            label: 'Boda Riders',    icon: '🛵' },
+    { to: '/admin?tab=subscriptions',     label: 'Subscriptions',  icon: '⭐' },
+    { to: '/admin?tab=payments',          label: 'Payments',       icon: '💳' },
+    { to: '/admin?tab=reports',           label: 'Reports',        icon: '📊' },
+    { to: '/admin?tab=settings',          label: 'Settings',       icon: '⚙️' },
   ],
 };
 

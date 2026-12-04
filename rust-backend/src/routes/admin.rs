@@ -369,7 +369,61 @@ pub async fn list_payments(
     Ok(HttpResponse::Ok().json(payments))
 }
 
-// ── 10. Register new boda rider (admin only) ─────────────────────────────────
+// ── 10. Admin: all products (including hidden) ───────────────────────────────
+pub async fn list_products(
+    pool: web::Data<PgPool>,
+    auth: AuthUser,
+) -> Result<HttpResponse, AppError> {
+    if auth.role != "ADMIN" { return Err(AppError::Forbidden); }
+
+    let products = sqlx::query(r#"
+        SELECT p.id, p.title, p.price,
+               p.category::text as category,
+               p."isAvailable" as is_available,
+               p."createdAt" as created_at,
+               p.photos,
+               v."shopName" as shop_name,
+               u.name as vendor_name
+        FROM "Product" p
+        JOIN "Vendor" v ON v.id = p."vendorId"
+        JOIN "User"   u ON u.id = v."userId"
+        ORDER BY p."createdAt" DESC
+    "#)
+    .fetch_all(pool.as_ref()).await?
+    .into_iter()
+    .map(|r| serde_json::json!({
+        "id":          r.get::<String, _>("id"),
+        "title":       r.get::<String, _>("title"),
+        "price":       r.get::<i32, _>("price"),
+        "category":    r.get::<Option<String>, _>("category").unwrap_or_default(),
+        "isAvailable": r.get::<bool, _>("is_available"),
+        "createdAt":   r.get::<chrono::NaiveDateTime, _>("created_at"),
+        "photos":      r.get::<Vec<String>, _>("photos"),
+        "vendor": {
+            "shopName": r.get::<String, _>("shop_name"),
+            "user": { "name": r.get::<String, _>("vendor_name") },
+        },
+    }))
+    .collect::<Vec<_>>();
+
+    Ok(HttpResponse::Ok().json(products))
+}
+
+// ── 11. Toggle product visibility ─────────────────────────────────────────────
+pub async fn toggle_product(
+    pool: web::Data<PgPool>,
+    auth: AuthUser,
+    path: web::Path<String>,
+) -> Result<HttpResponse, AppError> {
+    if auth.role != "ADMIN" { return Err(AppError::Forbidden); }
+    let product_id = path.into_inner();
+    sqlx::query(r#"UPDATE "Product" SET "isAvailable" = NOT "isAvailable" WHERE id = $1"#)
+        .bind(&product_id)
+        .execute(pool.as_ref()).await?;
+    Ok(HttpResponse::Ok().json(serde_json::json!({ "success": true })))
+}
+
+// ── 12. Register new boda rider (admin only) ─────────────────────────────────
 pub async fn register_boda(
     pool: web::Data<PgPool>,
     auth: AuthUser,
