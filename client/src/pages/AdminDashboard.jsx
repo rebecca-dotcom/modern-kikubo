@@ -51,6 +51,13 @@ function StatCard({ icon, num, label, accent, small, onClick }) {
   );
 }
 
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function monthLabel(ym) {
+  // ym is "2024-03" → "Mar"
+  const n = parseInt(ym.slice(5), 10);
+  return MONTHS[(n - 1) % 12] || ym.slice(5);
+}
+
 // ── Revenue bar chart (monthly subscription revenue) ─────────────────────────
 function RevenueChart({ data }) {
   const max = Math.max(...data.map(d => Number(d.amount)), 1);
@@ -87,7 +94,7 @@ function RevenueChart({ data }) {
               {Number(d.amount) >= 1000 ? `${Math.round(Number(d.amount) / 1000)}k` : d.amount}
             </text>
             <text x={x + w / 2} y={H - PAD.bottom + 15} textAnchor="middle" fontSize="10" fill="#555">
-              {d.month.slice(5)}
+              {monthLabel(d.month)}
             </text>
             <text x={x + w / 2} y={H - PAD.bottom + 27} textAnchor="middle" fontSize="9" fill="#aaa">
               {d.month.slice(0, 4)}
