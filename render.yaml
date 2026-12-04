@@ -1,5 +1,17 @@
 services:
   - type: web
+    name: modern-kikubo-admin
+    runtime: python
+    rootDir: admin-py
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: RUST_API_URL
+        value: https://modern-kikubo-api.onrender.com/api
+      - key: SESSION_SECRET
+        sync: false
+
+  - type: web
     name: modern-kikubo-api
     runtime: docker
     dockerfilePath: rust-backend/Dockerfile
