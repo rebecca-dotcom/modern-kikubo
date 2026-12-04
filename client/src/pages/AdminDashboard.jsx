@@ -61,15 +61,15 @@ function monthLabel(ym) {
 // ── Revenue bar chart (monthly subscription revenue) ─────────────────────────
 function RevenueChart({ data }) {
   const max = Math.max(...data.map(d => Number(d.amount)), 1);
-  const W = 480, H = 190;
-  const PAD = { top: 20, right: 10, bottom: 50, left: 60 };
+  const W = 700, H = 220;
+  const PAD = { top: 24, right: 16, bottom: 54, left: 62 };
   const iw = W - PAD.left - PAD.right;
   const ih = H - PAD.top - PAD.bottom;
   const bw = Math.floor(iw / (data.length || 1));
-  const gap = 10;
+  const gap = 12;
   const gridLines = [0, 0.25, 0.5, 0.75, 1];
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: W, fontFamily: 'inherit' }}>
+    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', display: 'block', fontFamily: 'inherit' }}>
       {gridLines.map((f, i) => {
         const y = PAD.top + ih * (1 - f);
         return (
@@ -77,7 +77,7 @@ function RevenueChart({ data }) {
             <line x1={PAD.left} x2={PAD.left + iw} y1={y} y2={y}
               stroke={i === 0 ? '#ccc' : '#eee'} strokeWidth="1" />
             <text x={PAD.left - 6} y={y + 4} textAnchor="end" fontSize="9" fill="#aaa">
-              {f > 0 ? `${Math.round(max * f / 1000)}k` : '0'}
+              {f > 0 ? (max * f >= 1000 ? `${Math.round(max * f / 1000)}k` : `${Math.round(max * f)}`) : '0'}
             </text>
           </g>
         );
@@ -114,15 +114,15 @@ function OrdersStatusChart({ orders }) {
   const colors   = { PENDING:'#c07000', PAID:'#2F7D5B', PREPARING:'#0055cc', PICKED_UP:'#7b2cbf', DELIVERED:'#1a6b3a', CANCELLED:'#c00' };
   const counts   = statuses.map(s => ({ s, n: orders.filter(o => o.status === s).length }));
   const max      = Math.max(...counts.map(c => c.n), 1);
-  const W = 480, H = 180;
-  const PAD = { top: 10, right: 10, bottom: 44, left: 30 };
+  const W = 700, H = 200;
+  const PAD = { top: 14, right: 16, bottom: 44, left: 34 };
   const iw = W - PAD.left - PAD.right;
   const ih = H - PAD.top - PAD.bottom;
   const bw = Math.floor(iw / statuses.length);
-  const gap = 8;
+  const gap = 14;
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: W, fontFamily: 'inherit' }}>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', display: 'block', fontFamily: 'inherit' }}>
         {[0, 0.5, 1].map((f, i) => {
           const y = PAD.top + ih * (1 - f);
           return <line key={i} x1={PAD.left} x2={PAD.left + iw} y1={y} y2={y} stroke="#eee" strokeWidth="1" />;
@@ -357,62 +357,74 @@ export default function AdminDashboard() {
               onClick={() => setTab('subscriptions')} />
           </div>
 
-          <h2 className="dash-section-title" style={{ marginTop: '2rem' }}>Subscription Revenue</h2>
-          <div className="dash-stats admin-stats-4">
-            <StatCard icon="💰" num={`UGX ${fmt(stats?.sub_revenue_total)}`}     label="All-time"     small />
-            <StatCard icon="📅" num={`UGX ${fmt(stats?.sub_revenue_monthly)}`}   label="This Month"   small />
-            <StatCard icon="📆" num={`UGX ${fmt(stats?.sub_revenue_quarterly)}`} label="Last 90 Days" small />
-            <StatCard icon="🗓️" num={`UGX ${fmt(stats?.sub_revenue_yearly)}`}    label="Last 365 Days" small />
-          </div>
+          <section style={{ marginTop: '2.25rem' }}>
+            <h2 className="dash-section-title">Subscription Revenue</h2>
+            <div className="dash-stats admin-stats-4" style={{ marginBottom: 0 }}>
+              <StatCard icon="💰" num={`UGX ${fmt(stats?.sub_revenue_total)}`}     label="All-time"      small />
+              <StatCard icon="📅" num={`UGX ${fmt(stats?.sub_revenue_monthly)}`}   label="This Month"    small />
+              <StatCard icon="📆" num={`UGX ${fmt(stats?.sub_revenue_quarterly)}`} label="Last 90 Days"  small />
+              <StatCard icon="🗓️" num={`UGX ${fmt(stats?.sub_revenue_yearly)}`}    label="Last 365 Days" small />
+            </div>
+          </section>
 
-          <h2 className="dash-section-title" style={{ marginTop: '2rem' }}>Monthly Revenue (last 6 months)</h2>
-          <div className="admin-chart-card">
-            {stats?.monthly_chart?.length > 0
-              ? <RevenueChart data={stats.monthly_chart} />
-              : <p className="dash-empty" style={{ margin: 0 }}>No subscription revenue recorded yet.</p>}
-          </div>
+          <section style={{ marginTop: '2.25rem' }}>
+            <h2 className="dash-section-title">Monthly Revenue (last 6 months)</h2>
+            <div className="admin-chart-card">
+              {stats?.monthly_chart?.length > 0
+                ? <RevenueChart data={stats.monthly_chart} />
+                : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 120 }}>
+                    <p className="dash-empty" style={{ margin: 0 }}>No subscription revenue recorded yet.</p>
+                  </div>}
+            </div>
+          </section>
 
-          <h2 className="dash-section-title" style={{ marginTop: '2rem' }}>Orders by Status</h2>
-          <div className="admin-chart-card">
-            {orders.length > 0
-              ? <OrdersStatusChart orders={orders} />
-              : <p className="dash-empty" style={{ margin: 0 }}>No orders placed yet.</p>}
-          </div>
+          <section style={{ marginTop: '2.25rem' }}>
+            <h2 className="dash-section-title">Orders by Status</h2>
+            <div className="admin-chart-card">
+              {orders.length > 0
+                ? <OrdersStatusChart orders={orders} />
+                : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 100 }}>
+                    <p className="dash-empty" style={{ margin: 0 }}>No orders placed yet.</p>
+                  </div>}
+            </div>
+          </section>
 
-          <h2 className="dash-section-title" style={{ marginTop: '2rem' }}>Recent Orders</h2>
-          {orders.length === 0
-            ? <div className="orders-empty-state"><span className="orders-empty-icon">📭</span><p className="orders-empty-title">No orders yet</p></div>
-            : (
-              <div className="admin-table-wrap">
-                <table className="admin-table">
-                  <thead><tr><th>ID</th><th>Buyer</th><th>Vendor</th><th>Amount</th><th>Payment</th><th>Status</th><th>Date</th><th></th></tr></thead>
-                  <tbody>
-                    {orders.slice(0, 5).map(o => (
-                      <tr key={o.id}>
-                        <td className="mono">#{o.id.slice(-6).toUpperCase()}</td>
-                        <td>{o.buyer?.name || '—'}</td>
-                        <td>{o.vendor?.shopName || '—'}</td>
-                        <td>UGX {fmt(o.totalAmount)}</td>
-                        <td>{o.payment
-                          ? <span className={`order-status-pill ${PILL[o.payment.status] || 'pill-pending'}`}>{o.payment.status}</span>
-                          : <span className="admin-muted">—</span>}
-                        </td>
-                        <td><span className={`order-status-pill ${PILL[o.status] || 'pill-pending'}`}>{o.status?.replace('_', ' ')}</span></td>
-                        <td>{fmtDate(o.createdAt)}</td>
-                        <td><button className="admin-btn-view" onClick={() => setSelectedOrder(o)}>View</button></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {orders.length > 5 && (
-                  <div style={{ textAlign: 'center', padding: '.75rem' }}>
-                    <button className="admin-btn-view" onClick={() => setTab('orders')}>
-                      View all {orders.length} orders →
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
+          <section style={{ marginTop: '2.25rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
+              <h2 className="dash-section-title" style={{ margin: 0 }}>Recent Orders</h2>
+              {orders.length > 0 && (
+                <button className="admin-btn-view" onClick={() => setTab('orders')}>
+                  View all {orders.length} →
+                </button>
+              )}
+            </div>
+            {orders.length === 0
+              ? <div className="orders-empty-state"><span className="orders-empty-icon">📭</span><p className="orders-empty-title">No orders yet</p></div>
+              : (
+                <div className="admin-table-wrap">
+                  <table className="admin-table">
+                    <thead><tr><th>ID</th><th>Buyer</th><th>Vendor</th><th>Amount</th><th>Payment</th><th>Status</th><th>Date</th><th></th></tr></thead>
+                    <tbody>
+                      {orders.slice(0, 5).map(o => (
+                        <tr key={o.id}>
+                          <td className="mono">#{o.id.slice(-6).toUpperCase()}</td>
+                          <td>{o.buyer?.name || '—'}</td>
+                          <td>{o.vendor?.shopName || '—'}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}>UGX {fmt(o.totalAmount)}</td>
+                          <td>{o.payment
+                            ? <span className={`order-status-pill ${PILL[o.payment.status] || 'pill-pending'}`}>{o.payment.status}</span>
+                            : <span className="admin-muted">—</span>}
+                          </td>
+                          <td><span className={`order-status-pill ${PILL[o.status] || 'pill-pending'}`}>{o.status?.replace('_', ' ')}</span></td>
+                          <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(o.createdAt)}</td>
+                          <td><button className="admin-btn-view" onClick={() => setSelectedOrder(o)}>View</button></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+          </section>
         </div>
       )}
 
