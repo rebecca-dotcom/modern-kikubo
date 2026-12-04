@@ -11,8 +11,8 @@ use crate::{
 
 const PLANS: &[(&str, i32, i64)] = &[
     ("MONTHLY",   15_000,  30),
-    ("QUARTERLY", 40_000,  90),
-    ("YEARLY",    120_000, 365),
+    ("QUARTERLY", 145_000,  90),
+    ("YEARLY",    180_000, 365),
 ];
 
 fn find_plan(key: &str) -> Option<(i32, i64)> {

@@ -8,8 +8,8 @@ const EMPTY_PRODUCT = { title: '', description: '', price: '', category: 'WOMEN'
 
 const PLANS = [
   { key: 'MONTHLY',   label: 'Monthly',   price: 'UGX 15,000',  days: '30 days'  },
-  { key: 'QUARTERLY', label: 'Quarterly', price: 'UGX 40,000',  days: '90 days'  },
-  { key: 'YEARLY',    label: 'Yearly',    price: 'UGX 120,000', days: '365 days' },
+  { key: 'QUARTERLY', label: 'Quarterly', price: 'UGX 145,000', days: '90 days'  },
+  { key: 'YEARLY',    label: 'Yearly',    price: 'UGX 180,000', days: '365 days' },
 ];
 
 const STATUS_PILL = {
