@@ -10,7 +10,6 @@ import ProductDetail from './pages/ProductDetail';
 import VendorDashboard from './pages/VendorDashboard';
 import BuyerDashboard from './pages/BuyerDashboard';
 import BodaDashboard from './pages/BodaDashboard';
-import AdminDashboard from './pages/AdminDashboard';
 import SearchResults from './pages/SearchResults';
 
 export default function App() {
@@ -27,7 +26,6 @@ export default function App() {
           <Route path="/vendor"             element={<VendorDashboard />} />
           <Route path="/orders"             element={<BuyerDashboard />} />
           <Route path="/boda"               element={<BodaDashboard />} />
-          <Route path="/admin"              element={<AdminDashboard />} />
           <Route path="/search"             element={<SearchResults />} />
           <Route path="/payment/callback"   element={<PaymentCallback />} />
         </Routes>
