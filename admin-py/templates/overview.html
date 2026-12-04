@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Overview — Kikubo Admin{% endblock %}
+{% block heading %}Overview{% endblock %}
+
+{% block content %}
+
+{# ── 6-col stat cards ── #}
+<div class="stat-grid">
+  <div class="stat-card"><span class="stat-icon">👥</span><p class="stat-num">{{ stats.total_users or '—' }}</p><p class="stat-label">Total Users</p></div>
+  <div class="stat-card"><span class="stat-icon">🏪</span><p class="stat-num">{{ stats.vendors or '—' }}</p><p class="stat-label">Vendors</p></div>
+  <div class="stat-card"><span class="stat-icon">🛒</span><p class="stat-num">{{ stats.buyers or '—' }}</p><p class="stat-label">Buyers</p></div>
+  <div class="stat-card"><span class="stat-icon">🛵</span><p class="stat-num">{{ stats.boda_count or '—' }}</p><p class="stat-label">Riders</p></div>
+  <div class="stat-card"><span class="stat-icon">📦</span><p class="stat-num">{{ stats.orders or '—' }}</p><p class="stat-label">Orders</p></div>
+  <div class="stat-card accent"><span class="stat-icon">⭐</span><p class="stat-num">{{ stats.active_subs or '—' }}</p><p class="stat-label">Active Subs</p></div>
+</div>
+
+{# ── Revenue ── #}
+<p class="section-title">Subscription Revenue</p>
+<div class="stat-grid">
+  <div class="stat-card"><span class="stat-icon">💰</span><p class="stat-num sm">UGX {{ fmt(stats.sub_revenue_total) }}</p><p class="stat-label">All-time</p></div>
+  <div class="stat-card"><span class="stat-icon">📅</span><p class="stat-num sm">UGX {{ fmt(stats.sub_revenue_monthly) }}</p><p class="stat-label">This Month</p></div>
+  <div class="stat-card"><span class="stat-icon">📆</span><p class="stat-num sm">UGX {{ fmt(stats.sub_revenue_quarterly) }}</p><p class="stat-label">Last 90 days</p></div>
+  <div class="stat-card"><span class="stat-icon">🗓️</span><p class="stat-num sm">UGX {{ fmt(stats.sub_revenue_yearly) }}</p><p class="stat-label">Last 365 days</p></div>
+</div>
+
+{# ── Monthly revenue chart ── #}
+<p class="section-title">Monthly Revenue (last 6 months)</p>
+<div class="box">
+  {% if rev_bars %}
+  <div class="bar-chart-wrap">
+    {% for b in rev_bars %}
+    <div class="bar-col">
+      <div class="bar-top-label" style="color:#2F7D5B">{{ b.text }}</div>
+      <div class="bar-block" style="height:{{ b.pct }}%;background:#2F7D5B;opacity:.85"></div>
+      <div class="bar-bottom-label">{{ b.month }}<br><span style="color:#ccc">{{ b.year }}</span></div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="chart-empty">No revenue data yet.</p>
+  {% endif %}
+</div>
+
+{# ── Orders by status chart ── #}
+<p class="section-title">Orders by Status</p>
+<div class="box">
+  {% if status_bars %}
+  <div class="bar-chart-wrap">
+    {% for b in status_bars %}
+    <div class="bar-col">
+      {% if b.count > 0 %}<div class="bar-top-label" style="color:{{ b.color }}">{{ b.count }}</div>{% endif %}
+      <div class="bar-block" style="height:{{ b.pct }}%;background:{{ b.color }};opacity:.9"></div>
+      <div class="bar-bottom-label">{{ b.label }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="chart-empty">No orders yet.</p>
+  {% endif %}
+</div>
+
+{# ── Recent orders ── #}
+<p class="section-title">Recent Orders</p>
+{% if recent_orders %}
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>ID</th><th>Buyer</th><th>Vendor</th><th>Amount</th><th>Payment</th><th>Status</th><th>Date</th></tr></thead>
+    <tbody>
+    {% for o in recent_orders %}
+    <tr>
+      <td class="mono"><a href="/orders/{{ o.id }}" style="color:#2F7D5B;text-decoration:none">#{{ o.id[-6:]|upper }}</a></td>
+      <td>{{ (o.buyer or {}).get('name','—') }}</td>
+      <td>{{ (o.vendor or {}).get('shopName','—') }}</td>
+      <td>UGX {{ fmt(o.totalAmount) }}</td>
+      <td>{% if o.payment %}<span class="pill {{ pill(o.payment.status) }}">{{ o.payment.status }}</span>{% else %}<span style="color:var(--muted)">—</span>{% endif %}</td>
+      <td><span class="pill {{ pill(o.status) }}">{{ status_display(o.status) }}</span></td>
+      <td class="sub-text">{{ fmt_date(o.createdAt) }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state"><span class="empty-icon">📭</span><p class="empty-title">No orders yet</p></div>
+{% endif %}
+
+{% endblock %}

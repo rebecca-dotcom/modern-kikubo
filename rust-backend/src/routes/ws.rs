@@ -1,78 +1,59 @@
-// routes/ws.rs — Real-time WebSocket handler
+// routes/ws.rs — Real-time WebSocket handler with shared broadcast
 //
-// Implements the real-time backend required by Session 12 of the INCO course:
-// "Building a Real-Time Backend" using Actix-ws within Actix-web 4.
-//
-// Each connecting client gets its own lightweight async task.
-// The WebSocket sends order status update notifications in JSON.
-//
-// Connection lifecycle:
-//   1. HTTP GET /ws with "Upgrade: websocket" header
-//   2. actix_ws::handle() upgrades the connection
-//   3. Spawn async task to process the client's messages
-//   4. Client receives JSON events as order statuses change
-//   5. Client sends "close" or disconnects — task exits cleanly
+// Every connected client subscribes to a tokio::sync::broadcast channel.
+// When an order status changes (orders.rs / delivery.rs), the handler sends
+// a JSON event on that channel and every active WS client receives it.
 
 use actix_web::{web, HttpRequest, HttpResponse};
 use actix_ws::AggregatedMessage;
 use futures_util::StreamExt;
+use tokio::sync::broadcast;
 
-/// WebSocket upgrade handler.
-/// Registered as GET /ws in routes/mod.rs.
-/// actix_ws::handle() performs the HTTP → WS upgrade handshake and
-/// returns a session (for sending) and a stream (for receiving).
 pub async fn ws_handler(
-    req:    HttpRequest,
-    stream: web::Payload,
+    req:       HttpRequest,
+    stream:    web::Payload,
+    broadcast: web::Data<broadcast::Sender<String>>,
 ) -> Result<HttpResponse, actix_web::Error> {
     let (response, mut session, stream) = actix_ws::handle(&req, stream)?;
+    let mut rx = broadcast.subscribe();
 
-    // Spawn a detached async task for this client's connection.
-    // The main thread returns the upgrade response immediately —
-    // the spawned task handles all further communication.
     actix_web::rt::spawn(async move {
-        // Aggregate WebSocket continuation frames so each message arrives complete.
         let mut stream = stream
             .aggregate_continuations()
-            .max_continuation_size(2_usize.pow(20)); // 1 MB max per message
+            .max_continuation_size(2_usize.pow(20));
 
-        // Confirm the connection with a JSON welcome event.
+        // Welcome frame so the frontend knows the socket is live.
         let _ = session.text(serde_json::json!({
             "type":    "connected",
             "message": "Modern Kikubo — real-time order updates active"
         }).to_string()).await;
 
-        // Message loop — runs until the client disconnects or sends Close.
-        while let Some(msg) = stream.next().await {
-            match msg {
-                Ok(AggregatedMessage::Text(text)) => {
-                    // The client can subscribe to a specific order id:
-                    // { "type": "subscribe", "orderId": "abc123" }
-                    // For now we echo the message back as an acknowledgement.
-                    let echo = serde_json::json!({
-                        "type": "ack",
-                        "data": text.as_str(),
-                    });
-                    let _ = session.text(echo.to_string()).await;
+        loop {
+            tokio::select! {
+                // Forward any broadcast message straight to this client.
+                broadcast_msg = rx.recv() => {
+                    match broadcast_msg {
+                        Ok(text) => { let _ = session.text(text).await; }
+                        Err(_)   => break,
+                    }
                 }
 
-                Ok(AggregatedMessage::Ping(bytes)) => {
-                    // Respond to ping to keep the connection alive through
-                    // proxies that close idle WebSocket connections.
-                    let _ = session.pong(&bytes).await;
+                // Handle incoming WS frames from this client.
+                ws_msg = stream.next() => {
+                    match ws_msg {
+                        Some(Ok(AggregatedMessage::Ping(bytes))) => {
+                            let _ = session.pong(&bytes).await;
+                        }
+                        Some(Ok(AggregatedMessage::Close(reason))) => {
+                            let _ = session.close(reason).await;
+                            break;
+                        }
+                        None
+                        | Some(Err(_))
+                        | Some(Ok(AggregatedMessage::Binary(_))) => break,
+                        _ => {}
+                    }
                 }
-
-                Ok(AggregatedMessage::Close(reason)) => {
-                    // Client requested a clean close — honour it.
-                    let _ = session.close(reason).await;
-                    break;
-                }
-
-                // Binary messages and stream errors terminate the connection.
-                Err(_) | Ok(AggregatedMessage::Binary(_)) => break,
-
-                // Continuation frames are handled by aggregate_continuations above.
-                _ => {}
             }
         }
     });

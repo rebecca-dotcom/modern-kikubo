@@ -1,6 +1,7 @@
 use actix_web::{web, HttpResponse};
 use serde::Deserialize;
 use sqlx::{PgPool, Row};
+use tokio::sync::broadcast;
 
 use crate::{
     errors::AppError,
@@ -63,10 +64,11 @@ pub async fn list_orders(
 }
 
 pub async fn assign_boda(
-    pool: web::Data<PgPool>,
-    auth: AuthUser,
-    path: web::Path<String>,
-    body: web::Json<AssignBody>,
+    pool:      web::Data<PgPool>,
+    broadcast: web::Data<broadcast::Sender<String>>,
+    auth:      AuthUser,
+    path:      web::Path<String>,
+    body:      web::Json<AssignBody>,
 ) -> Result<HttpResponse, AppError> {
     if auth.role != "ADMIN" { return Err(AppError::Forbidden); }
     let order_id = path.into_inner();
@@ -76,14 +78,18 @@ pub async fn assign_boda(
     .bind(&body.boda_id)
     .bind(&order_id)
     .execute(pool.as_ref()).await?;
+    let _ = broadcast.send(serde_json::json!({
+        "type": "delivery_update", "orderId": &order_id, "status": "PREPARING"
+    }).to_string());
     Ok(HttpResponse::Ok().json(serde_json::json!({ "success": true })))
 }
 
 pub async fn update_status(
-    pool: web::Data<PgPool>,
-    auth: AuthUser,
-    path: web::Path<String>,
-    body: web::Json<UpdateOrderStatus>,
+    pool:      web::Data<PgPool>,
+    broadcast: web::Data<broadcast::Sender<String>>,
+    auth:      AuthUser,
+    path:      web::Path<String>,
+    body:      web::Json<UpdateOrderStatus>,
 ) -> Result<HttpResponse, AppError> {
     if auth.role != "BODA" && auth.role != "ADMIN" {
         return Err(AppError::Forbidden);
@@ -104,6 +110,10 @@ pub async fn update_status(
         .bind(&boda_id)
         .bind(&id)
         .execute(pool.as_ref()).await?;
+
+    let _ = broadcast.send(serde_json::json!({
+        "type": "delivery_update", "orderId": &id, "status": &body.status
+    }).to_string());
 
     Ok(HttpResponse::Ok().json(serde_json::json!({ "success": true })))
 }

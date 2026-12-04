@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Payments — Kikubo Admin{% endblock %}
+{% block heading %}Payments{% endblock %}
+
+{% block top_actions %}
+<a href="/export/payments" class="btn btn-dark btn-sm">⬇ Export CSV</a>
+{% endblock %}
+
+{% block content %}
+<div class="toolbar">
+  <div class="toolbar-left"><h2>{{ pag.total }} payment{{ 's' if pag.total != 1 }}</h2></div>
+</div>
+
+{% if payments %}
+<div class="table-wrap">
+  <table>
+    <thead><tr>
+      <th>Reference</th><th>Buyer</th><th>Amount</th><th>Method</th><th>Status</th><th>Date</th>
+    </tr></thead>
+    <tbody>
+    {% for p in payments %}
+    <tr>
+      <td class="mono sub-text">{{ (p.reference or '')[-12:] or '—' }}</td>
+      <td>
+        {{ (p.buyer or {}).get('name','—') }}<br>
+        <span class="sub-text">{{ (p.buyer or {}).get('email','') }}</span>
+      </td>
+      <td>UGX {{ fmt(p.amount) }}</td>
+      <td>{{ p.method }}</td>
+      <td><span class="pill {{ pill(p.status) }}">{{ p.status }}</span></td>
+      <td class="sub-text">{{ fmt_date(p.createdAt) }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state"><span class="empty-icon">💳</span><p class="empty-title">No payment records yet</p></div>
+{% endif %}
+
+{% if pag.pages > 1 %}
+<div class="pagination">
+  <a href="?page={{ pag.page - 1 }}" class="page-btn" aria-disabled="{{ 'true' if not pag.has_prev }}">&#8592; Prev</a>
+  <span class="page-info">Page {{ pag.page }} of {{ pag.pages }} &middot; {{ pag.total }} total</span>
+  <a href="?page={{ pag.page + 1 }}" class="page-btn" aria-disabled="{{ 'true' if not pag.has_next }}">Next &#8594;</a>
+</div>
+{% endif %}
+
+{% endblock %}

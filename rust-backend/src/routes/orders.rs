@@ -1,5 +1,6 @@
 use actix_web::{web, HttpResponse};
 use sqlx::{PgPool, Row};
+use tokio::sync::broadcast;
 
 use crate::{
     errors::AppError,
@@ -75,15 +76,15 @@ pub async fn list(
 }
 
 pub async fn update_status(
-    pool: web::Data<PgPool>,
-    auth: AuthUser,
-    path: web::Path<String>,
-    body: web::Json<UpdateOrderStatus>,
+    pool:      web::Data<PgPool>,
+    broadcast: web::Data<broadcast::Sender<String>>,
+    auth:      AuthUser,
+    path:      web::Path<String>,
+    body:      web::Json<UpdateOrderStatus>,
 ) -> Result<HttpResponse, AppError> {
     let id = path.into_inner();
 
     if auth.role == "BUYER" {
-        // Buyers may only cancel their own PENDING orders.
         if body.status != "CANCELLED" {
             return Err(AppError::Forbidden);
         }
@@ -99,6 +100,9 @@ pub async fn update_status(
         if affected == 0 {
             return Err(AppError::BadRequest("Order cannot be cancelled".to_string()));
         }
+        let _ = broadcast.send(serde_json::json!({
+            "type": "order_update", "orderId": &id, "status": "CANCELLED"
+        }).to_string());
         return Ok(HttpResponse::Ok().json(serde_json::json!({ "success": true })));
     }
 
@@ -106,6 +110,10 @@ pub async fn update_status(
         .bind(&body.status)
         .bind(&id)
         .execute(pool.as_ref()).await?;
+
+    let _ = broadcast.send(serde_json::json!({
+        "type": "order_update", "orderId": &id, "status": &body.status
+    }).to_string());
 
     Ok(HttpResponse::Ok().json(serde_json::json!({ "success": true })))
 }
