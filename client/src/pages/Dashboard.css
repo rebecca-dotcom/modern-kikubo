@@ -169,16 +169,45 @@
 }
 
 /* ── Admin dashboard ───────────────────────────────────────── */
-.admin-stats-6 { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
-.admin-stats-4 { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 
-.stat-num-sm { font-size: 1.1rem !important; }
+/* Fixed columns on desktop so cards fill the full row evenly */
+.admin-stats-6 { grid-template-columns: repeat(6, 1fr); }
+.admin-stats-4 { grid-template-columns: repeat(4, 1fr); }
 
+/* Consistent stat card proportions */
+.stat-card {
+  background: #fff;
+  border: 1px solid #eee;
+  border-radius: 12px;
+  padding: 1.25rem 0.75rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 110px;
+}
+.stat-icon  { font-size: 1.5rem; display: block; margin-bottom: 8px; line-height: 1; }
+.stat-num   { font-size: 1.7rem; font-weight: 800; margin: 0 0 4px; line-height: 1.1; }
+.stat-label { font-size: 0.74rem; color: #888; margin: 0; letter-spacing: 0.01em; }
+
+.stat-num-sm { font-size: 1rem !important; font-weight: 700 !important; }
+
+/* Chart cards — full width, comfortable breathing room */
 .admin-chart-card {
   background: #fff;
   border: 1px solid #eee;
-  border-radius: 10px;
-  padding: 1.25rem;
+  border-radius: 12px;
+  padding: 1.5rem 1.75rem 1.25rem;
+  overflow: hidden;
+}
+
+/* Consistent section title spacing */
+.dash-section-title {
+  font-size: 1rem;
+  font-weight: 700;
+  margin: 0 0 1rem;
+  color: #111;
 }
 
 /* Toolbar: title + controls side by side */
@@ -292,16 +321,28 @@
 }
 .admin-btn-view:hover { background: #f5f5f5; }
 
-/* Responsive */
+/* Responsive breakpoints */
+@media (max-width: 1024px) {
+  .admin-stats-6 { grid-template-columns: repeat(3, 1fr); }
+  .admin-stats-4 { grid-template-columns: repeat(2, 1fr); }
+}
 @media (max-width: 768px) {
   .admin-stats-6 { grid-template-columns: repeat(3, 1fr); }
   .admin-stats-4 { grid-template-columns: repeat(2, 1fr); }
+  .admin-chart-card { padding: 1rem 1rem 0.75rem; }
   .admin-table th, .admin-table td { padding: 0.5rem 0.6rem; }
   .admin-search { min-width: 140px; }
+  .dashboard { padding: 1.25rem; }
 }
-@media (max-width: 480px) {
-  .admin-stats-6 { grid-template-columns: repeat(2, 1fr); }
+@media (max-width: 540px) {
+  .admin-stats-6 { grid-template-columns: repeat(3, 1fr); }
+  .admin-stats-4 { grid-template-columns: repeat(2, 1fr); }
   .admin-toolbar { flex-direction: column; align-items: flex-start; }
+}
+@media (max-width: 400px) {
+  .admin-stats-6 { grid-template-columns: repeat(2, 1fr); }
+  .admin-stats-4 { grid-template-columns: repeat(2, 1fr); }
+  .dashboard { padding: 0.75rem; }
 }
 
 /* ── WebSocket live indicator ───────────────────────────────────── */
@@ -312,7 +353,8 @@
 .ws-offline  { background: #f0f0f0; color: #999; }
 
 /* ── Clickable stat card ────────────────────────────────────────── */
-.stat-card-link:hover { border-color: #2F7D5B; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(47,125,91,.12); transition: .15s; }
+.stat-card-link { transition: border-color .15s, transform .15s, box-shadow .15s; }
+.stat-card-link:hover { border-color: #2F7D5B; transform: translateY(-2px); box-shadow: 0 4px 14px rgba(47,125,91,.13); }
 
 /* ── Modal overlay ──────────────────────────────────────────────── */
 .modal-overlay {
