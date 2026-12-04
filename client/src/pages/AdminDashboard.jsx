@@ -357,7 +357,7 @@ export default function AdminDashboard() {
               onClick={() => setTab('subscriptions')} />
           </div>
 
-          <section style={{ marginTop: '2.25rem' }}>
+          <section style={{ marginTop: '2rem' }}>
             <h2 className="dash-section-title">Subscription Revenue</h2>
             <div className="dash-stats admin-stats-4" style={{ marginBottom: 0 }}>
               <StatCard icon="💰" num={`UGX ${fmt(stats?.sub_revenue_total)}`}     label="All-time"      small />
@@ -367,29 +367,29 @@ export default function AdminDashboard() {
             </div>
           </section>
 
-          <section style={{ marginTop: '2.25rem' }}>
+          <section style={{ marginTop: '2rem' }}>
             <h2 className="dash-section-title">Monthly Revenue (last 6 months)</h2>
             <div className="admin-chart-card">
               {stats?.monthly_chart?.length > 0
-                ? <RevenueChart data={stats.monthly_chart} />
-                : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 120 }}>
+                ? <RevenueChart data={stats.monthly_chart.slice(-6)} />
+                : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 80 }}>
                     <p className="dash-empty" style={{ margin: 0 }}>No subscription revenue recorded yet.</p>
                   </div>}
             </div>
           </section>
 
-          <section style={{ marginTop: '2.25rem' }}>
+          <section style={{ marginTop: '2rem' }}>
             <h2 className="dash-section-title">Orders by Status</h2>
             <div className="admin-chart-card">
               {orders.length > 0
                 ? <OrdersStatusChart orders={orders} />
-                : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 100 }}>
+                : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 80 }}>
                     <p className="dash-empty" style={{ margin: 0 }}>No orders placed yet.</p>
                   </div>}
             </div>
           </section>
 
-          <section style={{ marginTop: '2.25rem' }}>
+          <section style={{ marginTop: '2rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
               <h2 className="dash-section-title" style={{ margin: 0 }}>Recent Orders</h2>
               {orders.length > 0 && (

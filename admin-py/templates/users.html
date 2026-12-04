@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Users — Kikubo Admin{% endblock %}
+{% block heading %}Users{% endblock %}
+
+{% block content %}
+
+<div class="toolbar">
+  <div class="toolbar-left"><h2>{{ pag.total }} user{{ 's' if pag.total != 1 }}</h2></div>
+  <div class="toolbar-right">
+    <form method="get" action="/users" style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
+      <input class="form-input" name="q" value="{{ q }}" placeholder="Search name or email…" style="min-width:200px">
+      <select class="form-select" name="role" onchange="this.form.submit()">
+        <option value="ALL"    {% if current_role=='ALL'    %}selected{% endif %}>All roles</option>
+        <option value="ADMIN"  {% if current_role=='ADMIN'  %}selected{% endif %}>Admin</option>
+        <option value="VENDOR" {% if current_role=='VENDOR' %}selected{% endif %}>Vendor</option>
+        <option value="BUYER"  {% if current_role=='BUYER'  %}selected{% endif %}>Buyer</option>
+        <option value="BODA"   {% if current_role=='BODA'   %}selected{% endif %}>Rider</option>
+      </select>
+      <button class="btn btn-dark btn-sm" type="submit">Filter</button>
+    </form>
+  </div>
+</div>
+
+{% if users %}
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th></tr></thead>
+    <tbody>
+    {% for u in users %}
+    <tr>
+      <td>
+        <span style="display:inline-flex;align-items:center;gap:.5rem">
+          <span style="width:28px;height:28px;border-radius:50%;background:#2F7D5B;color:#fff;display:flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:700;flex-shrink:0">
+            {{ (u.name or '?')[0]|upper }}
+          </span>
+          <strong>{{ u.name or '—' }}</strong>
+        </span>
+      </td>
+      <td class="sub-text">{{ u.email }}</td>
+      <td class="sub-text">{{ u.phone or '—' }}</td>
+      <td>
+        {% set r = u.role %}
+        {% if r == 'ADMIN' %}<span class="pill pill-preparing">ADMIN</span>
+        {% elif r == 'VENDOR' %}<span class="pill pill-paid">VENDOR</span>
+        {% elif r == 'BODA' %}<span class="pill pill-picked-up">RIDER</span>
+        {% else %}<span class="pill pill-pending">BUYER</span>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if pag.pages > 1 %}
+<div class="pagination">
+  {% if pag.has_prev %}<a href="/users?role={{ current_role }}&q={{ q }}&page={{ pag.page - 1 }}" class="page-btn">← Prev</a>{% else %}<span class="page-btn" aria-disabled="true">← Prev</span>{% endif %}
+  <span class="page-info">Page {{ pag.page }} of {{ pag.pages }} · {{ pag.total }} total</span>
+  {% if pag.has_next %}<a href="/users?role={{ current_role }}&q={{ q }}&page={{ pag.page + 1 }}" class="page-btn">Next →</a>{% else %}<span class="page-btn" aria-disabled="true">Next →</span>{% endif %}
+</div>
+{% endif %}
+{% else %}
+<div class="empty-state"><span class="empty-icon">👤</span><p class="empty-title">No users found</p></div>
+{% endif %}
+
+{% endblock %}
