@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import api from '../api';
 import './ProductDetail.css';
 
@@ -8,6 +9,7 @@ import './ProductDetail.css';
 export default function ProductDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [product, setProduct] = useState(null);
   const [loading, setLoading] = useState(true);
   const [step, setStep] = useState('idle');
@@ -15,13 +17,56 @@ export default function ProductDetail() {
   const [network, setNetwork] = useState('MTN');
   const [phone, setPhone] = useState('');
   const [err, setErr] = useState('');
+  const [reviews, setReviews] = useState([]);
+  const [reviewAvg, setReviewAvg] = useState(0);
+  const [deliveredOrder, setDeliveredOrder] = useState(null);
+  const [reviewForm, setReviewForm] = useState({ rating: 5, comment: '' });
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewDone, setReviewDone] = useState(false);
 
   useEffect(() => {
     api.get(`/products/${id}`)
       .then(r => setProduct(r.data))
       .catch(() => navigate('/'))
       .finally(() => setLoading(false));
+    api.get(`/products/${id}/reviews`)
+      .then(r => { setReviews(r.data.reviews); setReviewAvg(r.data.average); })
+      .catch(() => {});
   }, [id]);
+
+  useEffect(() => {
+    if (user?.role === 'BUYER') {
+      api.get('/orders').then(r => {
+        const found = (r.data || []).find(o =>
+          o.status === 'DELIVERED' &&
+          (o.items || []).some(i => i.productId === id)
+        );
+        setDeliveredOrder(found || null);
+      }).catch(() => {});
+    }
+  }, [user, id]);
+
+  async function handleReviewSubmit(e) {
+    e.preventDefault();
+    if (!deliveredOrder) return;
+    setReviewSubmitting(true);
+    try {
+      await api.post('/reviews', {
+        order_id: deliveredOrder.id,
+        product_id: id,
+        rating: reviewForm.rating,
+        comment: reviewForm.comment || null,
+      });
+      setReviewDone(true);
+      const r = await api.get(`/products/${id}/reviews`);
+      setReviews(r.data.reviews);
+      setReviewAvg(r.data.average);
+    } catch (e) {
+      alert(e.response?.data?.error || 'Could not submit review');
+    } finally {
+      setReviewSubmitting(false);
+    }
+  }
 
   async function handlePay(e) {
     e.preventDefault();
@@ -57,6 +102,7 @@ export default function ProductDetail() {
   return (
     <div className="detail-page">
       <div className="detail-grid">
+
         {/* Image */}
         <div className="detail-img-wrap">
           {product.photos[0]
@@ -135,6 +181,50 @@ export default function ProductDetail() {
             </div>
           )}
         </div>
+      </div>
+
+      {/* Reviews section */}
+      <div className="reviews-section">
+        <h2 className="reviews-title">
+          Customer Reviews
+          {reviewAvg > 0 && <span className="reviews-avg"> ★ {reviewAvg.toFixed(1)}</span>}
+        </h2>
+
+        {deliveredOrder && !reviewDone && (
+          <form className="review-form" onSubmit={handleReviewSubmit}>
+            <p className="review-form-label">Leave your review</p>
+            <div className="star-select">
+              {[1,2,3,4,5].map(n => (
+                <button key={n} type="button"
+                  className={`star-btn ${n <= reviewForm.rating ? 'active' : ''}`}
+                  onClick={() => setReviewForm(f => ({ ...f, rating: n }))}>★</button>
+              ))}
+            </div>
+            <textarea className="review-textarea" rows={3}
+              placeholder="Share your experience (optional)"
+              value={reviewForm.comment}
+              onChange={e => setReviewForm(f => ({ ...f, comment: e.target.value }))} />
+            <button type="submit" className="btn-buy review-submit-btn" disabled={reviewSubmitting}>
+              {reviewSubmitting ? 'Submitting…' : 'Submit Review'}
+            </button>
+          </form>
+        )}
+
+        {reviewDone && <p className="review-thanks">Thanks for your review!</p>}
+
+        {reviews.length === 0
+          ? <p className="reviews-empty">No reviews yet.</p>
+          : reviews.map(r => (
+            <div key={r.id} className="review-card">
+              <div className="review-header">
+                <span className="review-stars">{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</span>
+                <span className="review-name">{r.buyer_name}</span>
+                <span className="review-date">{r.created_at?.slice(0, 10)}</span>
+              </div>
+              {r.comment && <p className="review-comment">{r.comment}</p>}
+            </div>
+          ))
+        }
       </div>
     </div>
   );

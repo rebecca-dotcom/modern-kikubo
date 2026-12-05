@@ -13,8 +13,25 @@ use sqlx::{postgres::PgPoolOptions, PgPool};
 /// Panics at startup if the database is unreachable — fail fast is preferable
 /// to serving requests that will all fail on the first DB query.
 pub async fn create_pool(database_url: &str) -> Result<PgPool, sqlx::Error> {
-    PgPoolOptions::new()
+    let pool = PgPoolOptions::new()
         .max_connections(10)
         .connect(database_url)
-        .await
+        .await?;
+
+    sqlx::query(r#"
+        CREATE TABLE IF NOT EXISTS "Review" (
+            id          TEXT PRIMARY KEY,
+            "orderId"   TEXT NOT NULL,
+            "buyerId"   TEXT NOT NULL REFERENCES "User"(id),
+            "productId" TEXT NOT NULL REFERENCES "Product"(id),
+            rating      INT  NOT NULL CHECK (rating BETWEEN 1 AND 5),
+            comment     TEXT,
+            "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            UNIQUE ("orderId", "productId")
+        )
+    "#)
+    .execute(&pool)
+    .await?;
+
+    Ok(pool)
 }

@@ -173,6 +173,64 @@ pub async fn send_vendor_new_order(
     let _ = mailer.send(email).await;
 }
 
+pub async fn send_subscription_reminder(
+    settings: &Settings,
+    to_email: &str,
+    to_name:  &str,
+    shop_name: &str,
+    days_left: i64,
+    plan:      &str,
+) {
+    if settings.smtp_user.is_empty() || settings.smtp_pass.is_empty() {
+        return;
+    }
+
+    let urgency = if days_left <= 1 { "⚠️ expires tomorrow" } else { &format!("expires in {} days", days_left) };
+    let plan_label = match plan {
+        "MONTHLY"   => "Monthly",
+        "QUARTERLY" => "Quarterly",
+        "YEARLY"    => "Yearly",
+        _           => plan,
+    };
+
+    let body = format!(
+        r#"<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px">
+  <h2 style="color:#C8A255">Subscription Reminder</h2>
+  <p>Hi {to_name}, your <strong>{plan_label}</strong> subscription for <strong>{shop_name}</strong> {urgency}.</p>
+  <p style="color:#555">Renew now to keep your shop visible to buyers and avoid interruption to your listings.</p>
+  <div style="margin:24px 0">
+    <a href="https://modern-kikubo.vercel.app/vendor?tab=subscription"
+       style="background:#2F7D5B;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;display:inline-block">
+      Renew Subscription →
+    </a>
+  </div>
+  <p style="color:#888;font-size:12px;margin-top:32px">Modern Kikubo — Uganda's second-hand marketplace</p>
+</div>"#,
+        to_name    = to_name,
+        plan_label = plan_label,
+        shop_name  = shop_name,
+        urgency    = urgency,
+    );
+
+    let email = match Message::builder()
+        .from(format!("Modern Kikubo <{}>", settings.smtp_user).parse().unwrap())
+        .to(format!("{} <{}>", to_name, to_email).parse().unwrap())
+        .subject(format!("Your shop subscription {} — Modern Kikubo", urgency))
+        .header(ContentType::TEXT_HTML)
+        .body(body)
+    {
+        Ok(m) => m,
+        Err(_) => return,
+    };
+
+    let creds = Credentials::new(settings.smtp_user.clone(), settings.smtp_pass.clone());
+    let mailer = match AsyncSmtpTransport::<Tokio1Executor>::starttls_relay("smtp.gmail.com") {
+        Ok(b) => b.credentials(creds).build(),
+        Err(_) => return,
+    };
+    let _ = mailer.send(email).await;
+}
+
 trait FormatNumber {
     fn to_formatted_string(&self) -> String;
 }

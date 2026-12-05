@@ -10,6 +10,7 @@ pub mod delivery;
 pub mod orders;
 pub mod payments;
 pub mod products;
+pub mod reviews;
 pub mod subscriptions;
 pub mod vendors;
 pub mod ws;
@@ -27,11 +28,16 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
 
         // Product catalogue — public reads, vendor writes
         .service(web::scope("/api/products")
-            .route("",      web::get().to(products::list))
-            .route("",      web::post().to(products::create))
-            .route("/{id}", web::get().to(products::get_one))
-            .route("/{id}", web::patch().to(products::update))
-            .route("/{id}", web::delete().to(products::delete)))
+            .route("",               web::get().to(products::list))
+            .route("",               web::post().to(products::create))
+            .route("/{id}",          web::get().to(products::get_one))
+            .route("/{id}",          web::patch().to(products::update))
+            .route("/{id}",          web::delete().to(products::delete))
+            .route("/{id}/reviews",  web::get().to(reviews::list_for_product)))
+
+        // Reviews — buyers submit after delivery
+        .service(web::scope("/api/reviews")
+            .route("", web::post().to(reviews::create)))
 
         // Orders — role-filtered list + status updates
         .service(web::scope("/api/orders")
