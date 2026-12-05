@@ -61,6 +61,18 @@ async fn main() -> std::io::Result<()> {
 
     tracing::info!(port = settings.port, "Starting Modern Kikubo API");
 
+    // Background task: send subscription renewal reminders once per day.
+    {
+        let pool_bg     = pool.clone();
+        let settings_bg = settings.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(tokio::time::Duration::from_secs(86_400)).await;
+                subscription_reminder_job(&pool_bg, &settings_bg).await;
+            }
+        });
+    }
+
     // Wrap shared state in web::Data so Actix can inject it into handlers.
     let pool_data     = web::Data::new(pool);
     let settings_data = web::Data::new(settings.clone());
@@ -143,3 +155,31 @@ async fn main() -> std::io::Result<()> {
 
 // Re-export HttpResponse so routes/mod.rs can reference it without an extra use.
 use actix_web::HttpResponse;
+
+async fn subscription_reminder_job(pool: &sqlx::PgPool, settings: &config::Settings) {
+    use sqlx::Row;
+    let rows = sqlx::query(r#"
+        SELECT s.plan, s."expiresAt", v."shopName", u.name, u.email
+        FROM "Subscription" s
+        JOIN "Vendor" v  ON v.id = s."vendorId"
+        JOIN "User"   u  ON u.id = v."userId"
+        WHERE s.status::text = 'ACTIVE'
+          AND s."expiresAt" BETWEEN NOW() AND NOW() + INTERVAL '3 days'
+    "#)
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default();
+
+    for row in rows {
+        let expires_at: chrono::DateTime<chrono::Utc> = row.get("expiresAt");
+        let days_left = (expires_at - chrono::Utc::now()).num_days().max(0);
+        email::send_subscription_reminder(
+            settings,
+            &row.get::<String, _>("email"),
+            &row.get::<String, _>("name"),
+            &row.get::<String, _>("shopName"),
+            days_left,
+            &row.get::<String, _>("plan"),
+        ).await;
+    }
+}
