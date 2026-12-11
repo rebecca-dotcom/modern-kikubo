@@ -1,3 +1,4 @@
+import asyncio
 import csv
 import io
 import logging
@@ -316,13 +317,15 @@ async def order_detail(request: Request, order_id: str):
         return login_redirect()
     h = hdrs(request)
     api_error = False
+    order = None
     try:
-        orders = await api_get("/admin/orders", h)
-        order  = next((o for o in orders if o["id"] == order_id), None)
-        bodas  = await api_get("/admin/bodas", h)
+        order, bodas = await asyncio.gather(
+            api_get(f"/admin/orders/{order_id}", h),
+            api_get("/admin/bodas", h),
+        )
     except Exception:
         log.exception("order_detail %s: API error", order_id)
-        order, bodas = None, []
+        bodas = []
         api_error = True
 
     if not order:

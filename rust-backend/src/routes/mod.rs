@@ -55,6 +55,7 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
             .route("/stats",                   web::get().to(admin::stats))
             .route("/users",                   web::get().to(admin::list_users))
             .route("/orders",                  web::get().to(admin::list_orders))
+            .route("/orders/{id}",             web::get().to(admin::get_order))
             .route("/vendors",                 web::get().to(admin::list_vendors))
             .route("/vendors/{id}/activate",   web::patch().to(admin::toggle_vendor))
             .route("/bodas",                   web::get().to(admin::list_bodas))
