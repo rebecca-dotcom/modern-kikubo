@@ -193,10 +193,10 @@ async def login_submit(
     request:  Request,
     email:    str = Form(...),
     password: str = Form(...),
-    _csrf:    str = Form(default=""),
+    csrf:     str = Form(alias="_csrf", default=""),
 ):
     csrf_val = _csrf_token(request)
-    if not _check_csrf(request, _csrf):
+    if not _check_csrf(request, csrf):
         return templates.TemplateResponse(
             "login.html", {"request": request,
                            "error": "Session expired. Please reload and try again.",
@@ -340,11 +340,11 @@ async def assign_rider(
     request:  Request,
     order_id: str,
     boda_id:  str = Form(...),
-    _csrf:    str = Form(default=""),
+    csrf:     str = Form(alias="_csrf", default=""),
 ):
     if not tok(request):
         return login_redirect()
-    if not _check_csrf(request, _csrf):
+    if not _check_csrf(request, csrf):
         set_flash(request, "Security check failed. Please reload and try again.", "error")
         return RedirectResponse(f"/orders/{order_id}", status_code=303)
     try:
@@ -387,11 +387,11 @@ async def toggle_vendor(
     request:   Request,
     vendor_id: str,
     is_active: bool = Form(...),
-    _csrf:     str  = Form(default=""),
+    csrf:      str  = Form(alias="_csrf", default=""),
 ):
     if not tok(request):
         return login_redirect()
-    if not _check_csrf(request, _csrf):
+    if not _check_csrf(request, csrf):
         set_flash(request, "Security check failed. Please reload and try again.", "error")
         return RedirectResponse("/vendors", status_code=303)
     try:
@@ -440,11 +440,11 @@ async def register_rider(
     phone:    str = Form(""),
     password: str = Form(...),
     plate_no: str = Form(...),
-    _csrf:    str = Form(default=""),
+    csrf:     str = Form(alias="_csrf", default=""),
 ):
     if not tok(request):
         return login_redirect()
-    if not _check_csrf(request, _csrf):
+    if not _check_csrf(request, csrf):
         set_flash(request, "Security check failed. Please reload and try again.", "error")
         return RedirectResponse("/riders", status_code=303)
     try:
@@ -471,11 +471,11 @@ async def toggle_rider(
     request: Request,
     boda_id: str,
     is_active: bool = Form(...),
-    _csrf: str = Form(default=""),
+    csrf:      str = Form(alias="_csrf", default=""),
 ):
     if not tok(request):
         return login_redirect()
-    if not _check_csrf(request, _csrf):
+    if not _check_csrf(request, csrf):
         set_flash(request, "Security check failed. Please reload and try again.", "error")
         return RedirectResponse("/riders", status_code=303)
     try:
@@ -627,11 +627,11 @@ async def products_page(request: Request, avail: str = "ALL", q: str = "", page:
 async def toggle_product(
     request:    Request,
     product_id: str,
-    _csrf:      str = Form(default=""),
+    csrf:       str = Form(alias="_csrf", default=""),
 ):
     if not tok(request):
         return login_redirect()
-    if not _check_csrf(request, _csrf):
+    if not _check_csrf(request, csrf):
         set_flash(request, "Security check failed. Please reload and try again.", "error")
         return RedirectResponse("/products", status_code=303)
     try:
