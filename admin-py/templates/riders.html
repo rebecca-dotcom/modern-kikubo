@@ -37,6 +37,7 @@
           </td>
           <td>
             <form method="post" action="/riders/{{ b.id }}/toggle" style="display:inline">
+              <input type="hidden" name="_csrf" value="{{ _csrf }}">
               <input type="hidden" name="is_active" value="{{ 'false' if b.isActive else 'true' }}">
               <button class="btn btn-sm {% if b.isActive %}btn-danger{% else %}btn-primary{% endif %}" type="submit">
                 {{ 'Deactivate' if b.isActive else 'Activate' }}
@@ -57,6 +58,7 @@
   <div class="box" style="position:sticky;top:72px">
     <p class="section-title" style="margin-top:0">Register New Rider</p>
     <form method="post" action="/riders/register">
+      <input type="hidden" name="_csrf" value="{{ _csrf }}">
       <div class="form-group">
         <label class="form-label">Full Name *</label>
         <input class="form-input" name="name" required placeholder="e.g. John Mukasa">

@@ -194,6 +194,12 @@ tr:hover td{background:#fafafa}
     <div>{% block top_actions %}{% endblock %}</div>
   </div>
   <div class="content">
+    {% if flash %}
+    <div class="alert alert-{{ flash_type }}">{{ flash }}</div>
+    {% endif %}
+    {% if api_error is defined and api_error %}
+    <div class="alert alert-error">Could not connect to the API — data shown may be incomplete or outdated.</div>
+    {% endif %}
     {% block content %}{% endblock %}
   </div>
 </div>

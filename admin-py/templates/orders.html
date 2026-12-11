@@ -46,6 +46,7 @@
           <span class="sub-text mono">{{ o.boda.plateNo }}</span>
         {% elif o.status == 'PAID' and bodas %}
           <form method="post" action="/orders/{{ o.id }}/assign" style="display:flex;gap:.4rem">
+            <input type="hidden" name="_csrf" value="{{ _csrf }}">
             <select name="boda_id" class="form-select" style="font-size:.8rem;padding:.3rem .5rem">
               <option value="" disabled selected>Assign rider</option>
               {% for b in bodas %}

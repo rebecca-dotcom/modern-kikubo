@@ -45,6 +45,7 @@
   <div class="box">
     <p class="section-title" style="margin-top:0">Assign Rider</p>
     <form method="post" action="/orders/{{ order.id }}/assign" style="display:flex;gap:.5rem;align-items:flex-end">
+      <input type="hidden" name="_csrf" value="{{ _csrf }}">
       <div class="form-group" style="flex:1;margin:0">
         <label class="form-label">Select rider</label>
         <select name="boda_id" class="form-select">
