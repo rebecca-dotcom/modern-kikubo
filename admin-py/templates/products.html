@@ -52,6 +52,7 @@
       <td class="sub-text">{{ fmt_date(p.createdAt) }}</td>
       <td>
         <form method="post" action="/products/{{ p.id }}/toggle" style="display:inline">
+          <input type="hidden" name="_csrf" value="{{ _csrf }}">
           <button class="btn btn-sm {% if p.isAvailable %}btn-danger{% else %}btn-primary{% endif %}" type="submit">
             {{ 'Hide' if p.isAvailable else 'Show' }}
           </button>

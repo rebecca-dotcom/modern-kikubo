@@ -1,23 +1,41 @@
 import csv
 import io
+import logging
 import os
+import secrets
 from datetime import datetime
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
 load_dotenv()
 
-RUST_API     = os.getenv("RUST_API_URL", "http://localhost:5000/api")
-SESSION_KEY  = os.getenv("SESSION_SECRET", "kikubo-admin-dev-secret")
-PORT         = int(os.getenv("PORT", 8080))
+log = logging.getLogger("kikubo")
+logging.basicConfig(level=logging.INFO, format="%(levelname)s  %(name)s  %(message)s")
+
+RUST_API    = os.getenv("RUST_API_URL", "http://localhost:5000/api")
+SESSION_KEY = os.getenv("SESSION_SECRET", "")
+PORT        = int(os.getenv("PORT", 8080))
+
+if not SESSION_KEY:
+    if os.getenv("RENDER"):
+        raise RuntimeError(
+            "SESSION_SECRET must be set in Render environment variables. "
+            "Generate one with: python -c \"import secrets; print(secrets.token_hex(32))\""
+        )
+    SESSION_KEY = secrets.token_hex(32)
+    log.warning("SESSION_SECRET not set — using a fresh random key (sessions reset on restart). "
+                "Set SESSION_SECRET for persistent sessions.")
+
+# Use secure cookies when running on Render (HTTPS only)
+_on_render = bool(os.getenv("RENDER"))
 
 app = FastAPI(title="Kikubo Admin")
-app.add_middleware(SessionMiddleware, secret_key=SESSION_KEY, https_only=False)
+app.add_middleware(SessionMiddleware, secret_key=SESSION_KEY, https_only=_on_render)
 
 templates = Jinja2Templates(directory="templates")
 
@@ -79,6 +97,20 @@ def hdrs(request: Request) -> dict:
 def login_redirect():
     return RedirectResponse("/login", status_code=302)
 
+def _csrf_token(request: Request) -> str:
+    """Return (and lazily create) a per-session CSRF token."""
+    if "csrf_token" not in request.session:
+        request.session["csrf_token"] = secrets.token_hex(32)
+    return request.session["csrf_token"]
+
+def _check_csrf(request: Request, submitted: str) -> bool:
+    expected = request.session.get("csrf_token")
+    return bool(expected and secrets.compare_digest(expected, submitted))
+
+def set_flash(request: Request, message: str, kind: str = "success") -> None:
+    request.session["_flash"]      = message
+    request.session["_flash_type"] = kind
+
 async def api_get(path: str, headers: dict):
     async with httpx.AsyncClient() as c:
         r = await c.get(f"{RUST_API}{path}", headers=headers, timeout=10)
@@ -128,10 +160,15 @@ def paginate(items: list, page: int) -> dict:
     }
 
 def ctx(request: Request, extra: dict = None) -> dict:
+    flash      = request.session.pop("_flash",      None)
+    flash_type = request.session.pop("_flash_type", "success")
     base = {
-        "request":   request,
-        "user_name": request.session.get("user_name", "Admin"),
+        "request":    request,
+        "user_name":  request.session.get("user_name", "Admin"),
         "active_tab": "",
+        "_csrf":      _csrf_token(request),
+        "flash":      flash,
+        "flash_type": flash_type,
     }
     if extra:
         base.update(extra)
@@ -145,14 +182,26 @@ async def root(request: Request):
 
 @app.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request):
-    return templates.TemplateResponse("login.html", {"request": request, "error": ""})
+    return templates.TemplateResponse("login.html", {
+        "request": request,
+        "error": "",
+        "_csrf": _csrf_token(request),
+    })
 
 @app.post("/login", response_class=HTMLResponse)
 async def login_submit(
     request:  Request,
     email:    str = Form(...),
     password: str = Form(...),
+    _csrf:    str = Form(default=""),
 ):
+    csrf_val = _csrf_token(request)
+    if not _check_csrf(request, _csrf):
+        return templates.TemplateResponse(
+            "login.html", {"request": request,
+                           "error": "Session expired. Please reload and try again.",
+                           "_csrf": csrf_val}
+        )
     try:
         async with httpx.AsyncClient() as c:
             r = await c.post(f"{RUST_API}/auth/login",
@@ -170,9 +219,16 @@ async def login_submit(
             request.session["token"]     = token
             request.session["user_name"] = user.get("name", "Admin")
         return RedirectResponse("/overview", status_code=302)
-    except Exception as exc:
+    except ValueError as exc:
         return templates.TemplateResponse(
-            "login.html", {"request": request, "error": str(exc)}
+            "login.html", {"request": request, "error": str(exc), "_csrf": csrf_val}
+        )
+    except Exception:
+        log.exception("Login attempt failed for %s", email)
+        return templates.TemplateResponse(
+            "login.html", {"request": request,
+                           "error": "Could not reach the server. Please try again.",
+                           "_csrf": csrf_val}
         )
 
 @app.get("/logout")
@@ -187,11 +243,14 @@ async def overview(request: Request):
     if not tok(request):
         return login_redirect()
     h = hdrs(request)
+    api_error = False
     try:
         stats  = await api_get("/admin/stats",  h)
         orders = await api_get("/admin/orders", h)
     except Exception:
+        log.exception("overview: API error")
         stats, orders = {}, []
+        api_error = True
 
     monthly     = stats.get("monthly_chart", [])[-6:]
     max_rev     = max((d["amount"] for d in monthly), default=1) or 1
@@ -215,6 +274,7 @@ async def overview(request: Request):
 
     return templates.TemplateResponse("overview.html", ctx(request, {
         "active_tab":    "overview",
+        "api_error":     api_error,
         "stats":         stats,
         "rev_bars":      rev_bars,
         "status_bars":   status_bars,
@@ -229,16 +289,20 @@ async def orders_page(request: Request, status: str = "ALL", page: int = 1):
     if not tok(request):
         return login_redirect()
     h = hdrs(request)
+    api_error = False
     try:
         orders = await api_get("/admin/orders", h)
         bodas  = await api_get("/admin/bodas",  h)
     except Exception:
+        log.exception("orders_page: API error")
         orders, bodas = [], []
+        api_error = True
 
     filtered = orders if status == "ALL" else [o for o in orders if o.get("status") == status]
     pag = paginate(filtered, page)
     return templates.TemplateResponse("orders.html", ctx(request, {
         "active_tab": "orders",
+        "api_error":  api_error,
         "orders":     pag["items"],
         "pag":        pag,
         "bodas":      [b for b in bodas if b.get("isActive")],
@@ -251,30 +315,44 @@ async def order_detail(request: Request, order_id: str):
     if not tok(request):
         return login_redirect()
     h = hdrs(request)
+    api_error = False
     try:
         orders = await api_get("/admin/orders", h)
         order  = next((o for o in orders if o["id"] == order_id), None)
         bodas  = await api_get("/admin/bodas", h)
     except Exception:
+        log.exception("order_detail %s: API error", order_id)
         order, bodas = None, []
+        api_error = True
 
     if not order:
         return RedirectResponse("/orders", status_code=302)
 
     return templates.TemplateResponse("order_detail.html", ctx(request, {
         "active_tab": "orders",
+        "api_error":  api_error,
         "order":      order,
         "bodas":      [b for b in bodas if b.get("isActive")],
     }))
 
 @app.post("/orders/{order_id}/assign")
-async def assign_rider(request: Request, order_id: str, boda_id: str = Form(...)):
+async def assign_rider(
+    request:  Request,
+    order_id: str,
+    boda_id:  str = Form(...),
+    _csrf:    str = Form(default=""),
+):
     if not tok(request):
         return login_redirect()
+    if not _check_csrf(request, _csrf):
+        set_flash(request, "Security check failed. Please reload and try again.", "error")
+        return RedirectResponse(f"/orders/{order_id}", status_code=303)
     try:
         await api_patch(f"/delivery/{order_id}/assign", hdrs(request), {"boda_id": boda_id})
+        set_flash(request, "Rider assigned successfully.", "success")
     except Exception:
-        pass
+        log.exception("assign_rider order=%s boda=%s", order_id, boda_id)
+        set_flash(request, "Could not assign rider. Please try again.", "error")
     return RedirectResponse(f"/orders/{order_id}", status_code=303)
 
 # ── vendors ───────────────────────────────────────────────────────────────────
@@ -283,10 +361,13 @@ async def assign_rider(request: Request, order_id: str, boda_id: str = Form(...)
 async def vendors_page(request: Request, q: str = ""):
     if not tok(request):
         return login_redirect()
+    api_error = False
     try:
         vendors = await api_get("/admin/vendors", hdrs(request))
     except Exception:
+        log.exception("vendors_page: API error")
         vendors = []
+        api_error = True
 
     if q:
         ql = q.lower()
@@ -296,32 +377,46 @@ async def vendors_page(request: Request, q: str = ""):
 
     return templates.TemplateResponse("vendors.html", ctx(request, {
         "active_tab": "vendors",
+        "api_error":  api_error,
         "vendors":    vendors,
         "q":          q,
     }))
 
 @app.post("/vendors/{vendor_id}/toggle")
-async def toggle_vendor(request: Request, vendor_id: str, is_active: bool = Form(...)):
+async def toggle_vendor(
+    request:   Request,
+    vendor_id: str,
+    is_active: bool = Form(...),
+    _csrf:     str  = Form(default=""),
+):
     if not tok(request):
         return login_redirect()
+    if not _check_csrf(request, _csrf):
+        set_flash(request, "Security check failed. Please reload and try again.", "error")
+        return RedirectResponse("/vendors", status_code=303)
     try:
         await api_patch(f"/admin/vendors/{vendor_id}/activate",
                         hdrs(request), {"is_active": is_active})
+        set_flash(request, "Vendor status updated.", "success")
     except Exception:
-        pass
+        log.exception("toggle_vendor %s", vendor_id)
+        set_flash(request, "Could not update vendor status. Please try again.", "error")
     return RedirectResponse("/vendors", status_code=303)
 
 # ── riders ────────────────────────────────────────────────────────────────────
 
 @app.get("/riders", response_class=HTMLResponse)
-async def riders_page(request: Request, error: str = ""):
+async def riders_page(request: Request):
     if not tok(request):
         return login_redirect()
+    api_error = False
     try:
         bodas  = await api_get("/admin/bodas",  hdrs(request))
         orders = await api_get("/admin/orders", hdrs(request))
     except Exception:
+        log.exception("riders_page: API error")
         bodas, orders = [], []
+        api_error = True
 
     for b in bodas:
         plate = b.get("plateNo","")
@@ -332,8 +427,9 @@ async def riders_page(request: Request, error: str = ""):
 
     return templates.TemplateResponse("riders.html", ctx(request, {
         "active_tab": "riders",
+        "api_error":  api_error,
         "bodas":      bodas,
-        "error":      error,
+        "error":      "",
     }))
 
 @app.post("/riders/register")
@@ -344,9 +440,13 @@ async def register_rider(
     phone:    str = Form(""),
     password: str = Form(...),
     plate_no: str = Form(...),
+    _csrf:    str = Form(default=""),
 ):
     if not tok(request):
         return login_redirect()
+    if not _check_csrf(request, _csrf):
+        set_flash(request, "Security check failed. Please reload and try again.", "error")
+        return RedirectResponse("/riders", status_code=303)
     try:
         await api_post("/admin/bodas", hdrs(request), {
             "name":     name,
@@ -355,24 +455,36 @@ async def register_rider(
             "password": password,
             "plate_no": plate_no,
         })
-        return RedirectResponse("/riders", status_code=303)
+        set_flash(request, f"Rider '{name}' registered successfully.", "success")
     except Exception as exc:
         msg = "Registration failed"
         try:
-            msg = exc.response.json().get("error", msg)
+            msg = exc.response.json().get("error", msg)  # type: ignore[attr-defined]
         except Exception:
             pass
-        return RedirectResponse(f"/riders?error={msg}", status_code=303)
+        log.exception("register_rider %s", email)
+        set_flash(request, msg, "error")
+    return RedirectResponse("/riders", status_code=303)
 
 @app.post("/riders/{boda_id}/toggle")
-async def toggle_rider(request: Request, boda_id: str, is_active: bool = Form(...)):
+async def toggle_rider(
+    request: Request,
+    boda_id: str,
+    is_active: bool = Form(...),
+    _csrf: str = Form(default=""),
+):
     if not tok(request):
         return login_redirect()
+    if not _check_csrf(request, _csrf):
+        set_flash(request, "Security check failed. Please reload and try again.", "error")
+        return RedirectResponse("/riders", status_code=303)
     try:
         await api_patch(f"/admin/bodas/{boda_id}/activate",
                         hdrs(request), {"is_active": is_active})
+        set_flash(request, "Rider status updated.", "success")
     except Exception:
-        pass
+        log.exception("toggle_rider %s", boda_id)
+        set_flash(request, "Could not update rider status. Please try again.", "error")
     return RedirectResponse("/riders", status_code=303)
 
 # ── subscriptions ─────────────────────────────────────────────────────────────
@@ -381,15 +493,19 @@ async def toggle_rider(request: Request, boda_id: str, is_active: bool = Form(..
 async def subscriptions_page(request: Request, status: str = "ALL", page: int = 1):
     if not tok(request):
         return login_redirect()
+    api_error = False
     try:
         subs = await api_get("/admin/subscriptions", hdrs(request))
     except Exception:
+        log.exception("subscriptions_page: API error")
         subs = []
+        api_error = True
 
     filtered = subs if status == "ALL" else [s for s in subs if s.get("status") == status]
     pag = paginate(filtered, page)
     return templates.TemplateResponse("subscriptions.html", ctx(request, {
         "active_tab": "subscriptions",
+        "api_error":  api_error,
         "subs":       pag["items"],
         "pag":        pag,
         "current":    status,
@@ -401,14 +517,18 @@ async def subscriptions_page(request: Request, status: str = "ALL", page: int = 
 async def payments_page(request: Request, page: int = 1):
     if not tok(request):
         return login_redirect()
+    api_error = False
     try:
         payments = await api_get("/admin/payments", hdrs(request))
     except Exception:
+        log.exception("payments_page: API error")
         payments = []
+        api_error = True
 
     pag = paginate(payments, page)
     return templates.TemplateResponse("payments.html", ctx(request, {
         "active_tab": "payments",
+        "api_error":  api_error,
         "payments":   pag["items"],
         "pag":        pag,
     }))
@@ -420,17 +540,21 @@ async def activity_page(request: Request):
     if not tok(request):
         return login_redirect()
     h = hdrs(request)
+    api_error = False
     try:
         users  = await api_get("/admin/users",         h)
         subs   = await api_get("/admin/subscriptions", h)
         orders = await api_get("/admin/orders",        h)
     except Exception:
+        log.exception("activity_page: API error")
         users, subs, orders = [], [], []
+        api_error = True
 
     deliveries = [o for o in orders if o.get("boda")]
 
     return templates.TemplateResponse("activity.html", ctx(request, {
         "active_tab":  "activity",
+        "api_error":   api_error,
         "users":       users[:20],
         "subs":        subs[:10],
         "deliveries":  deliveries[:10],
@@ -442,10 +566,13 @@ async def activity_page(request: Request):
 async def users_page(request: Request, role: str = "ALL", q: str = "", page: int = 1):
     if not tok(request):
         return login_redirect()
+    api_error = False
     try:
         users = await api_get("/admin/users", hdrs(request))
     except Exception:
+        log.exception("users_page: API error")
         users = []
+        api_error = True
 
     if role != "ALL":
         users = [u for u in users if u.get("role") == role]
@@ -457,6 +584,7 @@ async def users_page(request: Request, role: str = "ALL", q: str = "", page: int
     pag = paginate(users, page)
     return templates.TemplateResponse("users.html", ctx(request, {
         "active_tab":   "users",
+        "api_error":    api_error,
         "users":        pag["items"],
         "pag":          pag,
         "current_role": role,
@@ -469,10 +597,13 @@ async def users_page(request: Request, role: str = "ALL", q: str = "", page: int
 async def products_page(request: Request, avail: str = "ALL", q: str = "", page: int = 1):
     if not tok(request):
         return login_redirect()
+    api_error = False
     try:
         products = await api_get("/admin/products", hdrs(request))
     except Exception:
+        log.exception("products_page: API error")
         products = []
+        api_error = True
 
     if avail == "AVAILABLE":
         products = [p for p in products if p.get("isAvailable")]
@@ -485,6 +616,7 @@ async def products_page(request: Request, avail: str = "ALL", q: str = "", page:
     pag = paginate(products, page)
     return templates.TemplateResponse("products.html", ctx(request, {
         "active_tab":    "products",
+        "api_error":     api_error,
         "products":      pag["items"],
         "pag":           pag,
         "current_avail": avail,
@@ -492,13 +624,22 @@ async def products_page(request: Request, avail: str = "ALL", q: str = "", page:
     }))
 
 @app.post("/products/{product_id}/toggle")
-async def toggle_product(request: Request, product_id: str):
+async def toggle_product(
+    request:    Request,
+    product_id: str,
+    _csrf:      str = Form(default=""),
+):
     if not tok(request):
         return login_redirect()
+    if not _check_csrf(request, _csrf):
+        set_flash(request, "Security check failed. Please reload and try again.", "error")
+        return RedirectResponse("/products", status_code=303)
     try:
         await api_patch(f"/admin/products/{product_id}/toggle", hdrs(request), {})
+        set_flash(request, "Product visibility updated.", "success")
     except Exception:
-        pass
+        log.exception("toggle_product %s", product_id)
+        set_flash(request, "Could not update product visibility. Please try again.", "error")
     return RedirectResponse("/products", status_code=303)
 
 # ── reports ───────────────────────────────────────────────────────────────────
@@ -508,6 +649,7 @@ async def reports_page(request: Request):
     if not tok(request):
         return login_redirect()
     h = hdrs(request)
+    api_error = False
     try:
         stats    = await api_get("/admin/stats",         h)
         orders   = await api_get("/admin/orders",        h)
@@ -517,7 +659,9 @@ async def reports_page(request: Request):
         bodas    = await api_get("/admin/bodas",         h)
         users    = await api_get("/admin/users",         h)
     except Exception:
+        log.exception("reports_page: API error")
         stats, orders, subs, payments, vendors, bodas, users = {}, [], [], [], [], [], []
+        api_error = True
 
     sc = {s: sum(1 for o in orders if o.get("status") == s) for s in ORDER_STATUSES}
     max_sc = max(sc.values(), default=1) or 1
@@ -529,6 +673,7 @@ async def reports_page(request: Request):
 
     return templates.TemplateResponse("reports.html", ctx(request, {
         "active_tab":      "reports",
+        "api_error":       api_error,
         "stats":           stats,
         "total_orders":    len(orders),
         "total_subs":      len(subs),
