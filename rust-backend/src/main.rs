@@ -62,13 +62,14 @@ async fn main() -> std::io::Result<()> {
     tracing::info!(port = settings.port, "Starting Modern Kikubo API");
 
     // Background task: send subscription renewal reminders once per day.
+    // Runs immediately on startup, then every 24 hours.
     {
         let pool_bg     = pool.clone();
         let settings_bg = settings.clone();
         tokio::spawn(async move {
             loop {
-                tokio::time::sleep(tokio::time::Duration::from_secs(86_400)).await;
                 subscription_reminder_job(&pool_bg, &settings_bg).await;
+                tokio::time::sleep(tokio::time::Duration::from_secs(86_400)).await;
             }
         });
     }
