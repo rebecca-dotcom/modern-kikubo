@@ -87,7 +87,7 @@ pub async fn login(
             id,
             name:  row.get("name"),
             email: row.get("email"),
-            phone: row.get("phone"),
+            phone: row.get::<Option<String>, _>("phone").unwrap_or_default(),
             role,
         },
     }))
@@ -110,7 +110,7 @@ pub async fn me(
         id:    row.get("id"),
         name:  row.get("name"),
         email: row.get("email"),
-        phone: row.get("phone"),
+        phone: row.get::<Option<String>, _>("phone").unwrap_or_default(),
         role:  row.get::<Option<String>, _>("role").unwrap_or_else(|| "BUYER".to_string()),
     }))
 }

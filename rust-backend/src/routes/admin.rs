@@ -121,7 +121,7 @@ pub async fn list_users(
         "id":    r.get::<String, _>("id"),
         "name":  r.get::<String, _>("name"),
         "email": r.get::<String, _>("email"),
-        "phone": r.get::<String, _>("phone"),
+        "phone": r.get::<Option<String>, _>("phone").unwrap_or_default(),
         "role":  r.get::<Option<String>, _>("role").unwrap_or_default(),
     }))
     .collect::<Vec<_>>();

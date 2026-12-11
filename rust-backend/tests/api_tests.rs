@@ -7,6 +7,7 @@
 /// Run with:  cargo test -- --test-threads=1
 use actix_web::{test, web, App, middleware};
 use serde_json::{json, Value};
+use tokio::sync::broadcast;
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -19,13 +20,16 @@ macro_rules! build_app {
         let pool = modern_kikubo_api::db::create_pool(&settings.database_url)
             .await
             .expect("Cannot connect to PostgreSQL — is it running?");
-        let pool_data     = web::Data::new(pool);
-        let settings_data = web::Data::new(settings);
+        let (tx, _rx) = broadcast::channel::<String>(256);
+        let pool_data      = web::Data::new(pool);
+        let settings_data  = web::Data::new(settings);
+        let broadcast_data = web::Data::new(tx);
         test::init_service(
             App::new()
                 .wrap(middleware::NormalizePath::trim())
                 .app_data(pool_data)
                 .app_data(settings_data)
+                .app_data(broadcast_data)
                 .route("/api/health", web::get().to(|| async {
                     actix_web::HttpResponse::Ok()
                         .json(json!({ "status": "ok" }))
@@ -141,6 +145,128 @@ async fn test_create_product_requires_auth() {
 async fn test_me_endpoint_requires_auth() {
     let app = build_app!();
     let req = test::TestRequest::get().uri("/api/auth/me").to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), 401);
+}
+
+// ── Admin role enforcement ─────────────────────────────────────────────────────
+//
+// These tests verify that admin endpoints reject tokens that belong to non-admin
+// users. They require a live database with a known BUYER or VENDOR account.
+// Run with: cargo test -- --test-threads=1
+
+#[actix_web::test]
+async fn test_admin_routes_reject_non_admin_token() {
+    let app = build_app!();
+
+    // Register a fresh BUYER account for this test (UUID-derived phone avoids uniqueness conflicts)
+    let uid = uuid::Uuid::new_v4();
+    let email = format!("audit_buyer_{}@example.com", uid);
+    let phone = format!("+256{}", &uid.to_string().replace('-', "")[..9]);
+    let reg = test::TestRequest::post()
+        .uri("/api/auth/register")
+        .set_json(json!({
+            "name":     "Audit Buyer",
+            "email":    &email,
+            "phone":    &phone,
+            "password": "password123",
+            "role":     "BUYER"
+        }))
+        .to_request();
+    let reg_resp = test::call_service(&app, reg).await;
+    assert_eq!(reg_resp.status(), 201, "setup: registration should succeed");
+    let reg_body: Value = test::read_body_json(reg_resp).await;
+    let token = reg_body["token"].as_str().expect("token missing");
+
+    // Every admin route must return 403 for a BUYER token
+    let admin_routes = vec![
+        "/api/admin/stats",
+        "/api/admin/users",
+        "/api/admin/orders",
+        "/api/admin/vendors",
+        "/api/admin/bodas",
+        "/api/admin/subscriptions",
+        "/api/admin/payments",
+        "/api/admin/products",
+    ];
+    for route in admin_routes {
+        let req = test::TestRequest::get()
+            .uri(route)
+            .append_header(("Authorization", format!("Bearer {}", token)))
+            .to_request();
+        let resp = test::call_service(&app, req).await;
+        assert_eq!(
+            resp.status(), 403,
+            "route {} should return 403 for BUYER role", route
+        );
+    }
+}
+
+#[actix_web::test]
+async fn test_assign_rider_requires_admin() {
+    let app = build_app!();
+
+    // No token → must be rejected before the handler can touch the DB
+    let req = test::TestRequest::patch()
+        .uri("/api/delivery/00000000-0000-0000-0000-000000000000/assign")
+        .set_json(json!({ "boda_id": "00000000-0000-0000-0000-000000000000" }))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), 401, "assign-rider endpoint requires authentication");
+}
+
+#[actix_web::test]
+async fn test_review_creation_requires_buyer_role() {
+    let app = build_app!();
+    // Any non-BUYER should get 403 on POST /api/reviews
+    let uid = uuid::Uuid::new_v4();
+    let email = format!("audit_vendor_{}@example.com", uid);
+    let phone = format!("+256{}", &uid.to_string().replace('-', "")[..9]);
+    let reg = test::TestRequest::post()
+        .uri("/api/auth/register")
+        .set_json(json!({
+            "name": "Audit Vendor", "email": &email,
+            "phone": &phone, "password": "password123",
+            "role": "VENDOR"
+        }))
+        .to_request();
+    let reg_resp = test::call_service(&app, reg).await;
+    assert_eq!(reg_resp.status(), 201, "setup: vendor registration should succeed");
+    let reg_body: Value = test::read_body_json(reg_resp).await;
+    let token = reg_body["token"].as_str().expect("token missing").to_owned();
+
+    let req = test::TestRequest::post()
+        .uri("/api/reviews")
+        .append_header(("Authorization", format!("Bearer {}", token)))
+        .set_json(json!({
+            "order_id":   "00000000-0000-0000-0000-000000000000",
+            "product_id": "00000000-0000-0000-0000-000000000000",
+            "rating": 5
+        }))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), 403, "VENDOR should not be able to submit a review");
+}
+
+#[actix_web::test]
+async fn test_product_toggle_requires_admin() {
+    let app = build_app!();
+    // PATCH /api/admin/products/:id/toggle without a token → 401
+    let req = test::TestRequest::patch()
+        .uri("/api/admin/products/00000000-0000-0000-0000-000000000000/toggle")
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), 401);
+}
+
+#[actix_web::test]
+async fn test_vendor_toggle_requires_admin() {
+    let app = build_app!();
+    // PATCH /api/admin/vendors/:id/activate without a token → 401
+    let req = test::TestRequest::patch()
+        .uri("/api/admin/vendors/00000000-0000-0000-0000-000000000000/activate")
+        .set_json(json!({ "is_active": true }))
+        .to_request();
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status(), 401);
 }
