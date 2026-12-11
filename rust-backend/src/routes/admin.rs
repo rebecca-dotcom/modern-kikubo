@@ -329,7 +329,69 @@ pub async fn list_orders(
     Ok(HttpResponse::Ok().json(orders))
 }
 
-// ── 9. Payments list ─────────────────────────────────────────────────────────
+// ── 9. Single order ──────────────────────────────────────────────────────────
+pub async fn get_order(
+    pool: web::Data<PgPool>,
+    auth: AuthUser,
+    path: web::Path<String>,
+) -> Result<HttpResponse, AppError> {
+    if auth.role != "ADMIN" { return Err(AppError::Forbidden); }
+    let order_id = path.into_inner();
+
+    let r = sqlx::query(r#"
+        SELECT o.id,
+               o.status::text      as status,
+               o."totalAmount"     as total_amount,
+               o."deliveryFee"     as delivery_fee,
+               o."deliveryAddress" as delivery_address,
+               o."createdAt"       as created_at,
+               ub.name             as buyer_name,
+               ub.email            as buyer_email,
+               v."shopName"        as vendor_shop,
+               bd."plateNo"        as boda_plate,
+               uboda.name          as boda_name,
+               pay.status::text    as pay_status,
+               pay.method::text    as pay_method,
+               pay.reference       as pay_ref
+        FROM "Order" o
+        JOIN  "User"    ub    ON ub.id    = o."buyerId"
+        JOIN  "Vendor"  v     ON v.id     = o."vendorId"
+        LEFT JOIN "Boda"    bd    ON bd.id    = o."bodaId"
+        LEFT JOIN "User"    uboda ON uboda.id = bd."userId"
+        LEFT JOIN "Payment" pay   ON pay."orderId" = o.id
+        WHERE o.id = $1
+    "#)
+    .bind(&order_id)
+    .fetch_optional(pool.as_ref()).await?
+    .ok_or(AppError::NotFound)?;
+
+    let boda_plate = r.get::<Option<String>, _>("boda_plate");
+    let boda_json = boda_plate.as_ref().map(|plate| serde_json::json!({
+        "plateNo": plate,
+        "user": { "name": r.get::<Option<String>, _>("boda_name").unwrap_or_default() },
+    }));
+    let pay_status = r.get::<Option<String>, _>("pay_status");
+    let pay_json = pay_status.as_ref().map(|s| serde_json::json!({
+        "status": s,
+        "method": r.get::<Option<String>, _>("pay_method").unwrap_or_default(),
+        "reference": r.get::<Option<String>, _>("pay_ref"),
+    }));
+
+    Ok(HttpResponse::Ok().json(serde_json::json!({
+        "id":              r.get::<String, _>("id"),
+        "status":          r.get::<Option<String>, _>("status").unwrap_or_default(),
+        "totalAmount":     r.get::<i32, _>("total_amount"),
+        "deliveryFee":     r.get::<i32, _>("delivery_fee"),
+        "deliveryAddress": r.get::<String, _>("delivery_address"),
+        "createdAt":       r.get::<chrono::NaiveDateTime, _>("created_at"),
+        "buyer":  { "name": r.get::<String, _>("buyer_name"), "email": r.get::<String, _>("buyer_email") },
+        "vendor": { "shopName": r.get::<String, _>("vendor_shop") },
+        "boda":    boda_json,
+        "payment": pay_json,
+    })))
+}
+
+// ── 10. Payments list ─────────────────────────────────────────────────────────
 pub async fn list_payments(
     pool: web::Data<PgPool>,
     auth: AuthUser,
