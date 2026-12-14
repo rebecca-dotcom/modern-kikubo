@@ -15,6 +15,7 @@ pub async fn register(
     settings: web::Data<Settings>,
     body:     web::Json<RegisterInput>,
 ) -> Result<HttpResponse, AppError> {
+    body.validate().map_err(AppError::BadRequest)?;
     let hashed = hash(&body.password, DEFAULT_COST)
         .map_err(|e| AppError::Internal(e.to_string()))?;
 

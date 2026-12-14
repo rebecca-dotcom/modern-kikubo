@@ -15,13 +15,43 @@ pub mod subscriptions;
 pub mod vendors;
 pub mod ws;
 
-use actix_web::web;
+use actix_governor::{Governor, GovernorConfigBuilder, KeyExtractor, SimpleKeyExtractionError};
+use actix_web::{dev::ServiceRequest, web};
+
+/// Extracts the real client IP, preferring X-Forwarded-For (Render proxy).
+/// Falls back to "unknown" in test environments where there is no peer address.
+#[derive(Clone)]
+struct RealIpExtractor;
+
+impl KeyExtractor for RealIpExtractor {
+    type Key = String;
+    type KeyExtractionError = SimpleKeyExtractionError<&'static str>;
+
+    fn extract(&self, req: &ServiceRequest) -> Result<Self::Key, Self::KeyExtractionError> {
+        let ip = req.headers()
+            .get("X-Forwarded-For")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.split(',').next())
+            .map(|s| s.trim().to_string())
+            .or_else(|| req.peer_addr().map(|a| a.ip().to_string()))
+            .unwrap_or_else(|| "unknown".to_string());
+        Ok(ip)
+    }
+}
 
 /// Mounts all API routes onto the Actix-web service configuration.
 pub fn configure(cfg: &mut web::ServiceConfig) {
+    let auth_governor = GovernorConfigBuilder::default()
+        .key_extractor(RealIpExtractor)
+        .per_second(5)
+        .burst_size(10)
+        .finish()
+        .unwrap();
+
     cfg
-        // Authentication — register, login, profile
+        // Authentication — rate-limited to protect against brute-force
         .service(web::scope("/api/auth")
+            .wrap(Governor::new(&auth_governor))
             .route("/register", web::post().to(auth::register))
             .route("/login",    web::post().to(auth::login))
             .route("/me",       web::get().to(auth::me)))

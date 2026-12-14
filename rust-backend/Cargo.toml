@@ -8,9 +8,10 @@ edition = "2021"
 # "Zero to Production in Rust" (Luca Palmieri). actix-cors handles
 # the CORS preflight requests from the React frontend.
 [dependencies]
-actix-web  = "4"
-actix-cors = "0.7"
-actix-ws   = "0.3"   # WebSocket support (Session 12 — real-time backend)
+actix-web      = "4"
+actix-cors     = "0.7"
+actix-ws       = "0.3"   # WebSocket support (Session 12 — real-time backend)
+actix-governor = "0.5"   # IP-based rate limiting (brute-force protection on /auth)
 
 # ── Async runtime ────────────────────────────────────────────────────────────
 # Tokio is the async executor; actix-web requires it.
