@@ -41,6 +41,19 @@ const PRODUCT_COLS: &str = r#"
     FROM "Product"
 "#;
 
+#[utoipa::path(
+    get, path = "/api/products",
+    params(
+        ("search"    = Option<String>, Query, description = "Full-text search on title/description"),
+        ("category"  = Option<String>, Query, description = "Category filter (e.g. ELECTRONICS, FASHION)"),
+        ("min_price" = Option<i32>,    Query, description = "Minimum price in UGX"),
+        ("max_price" = Option<i32>,    Query, description = "Maximum price in UGX"),
+    ),
+    responses(
+        (status = 200, description = "Available products", body = Vec<Product>),
+    ),
+    tag = "Products"
+)]
 pub async fn list(
     pool:  web::Data<PgPool>,
     query: web::Query<ProductQuery>,
@@ -87,6 +100,15 @@ pub async fn list(
     Ok(HttpResponse::Ok().json(products))
 }
 
+#[utoipa::path(
+    get, path = "/api/products/{id}",
+    params(("id" = String, Path, description = "Product UUID")),
+    responses(
+        (status = 200, description = "Product detail", body = Product),
+        (status = 404, description = "Not found"),
+    ),
+    tag = "Products"
+)]
 pub async fn get_one(
     pool: web::Data<PgPool>,
     path: web::Path<String>,
@@ -102,6 +124,16 @@ pub async fn get_one(
     Ok(HttpResponse::Ok().json(row_to_product(&r)))
 }
 
+#[utoipa::path(
+    post, path = "/api/products",
+    request_body = CreateProductInput,
+    responses(
+        (status = 201, description = "Product created", body = Product),
+        (status = 403, description = "Only VENDOR accounts can create products"),
+    ),
+    security(("BearerAuth" = [])),
+    tag = "Products"
+)]
 pub async fn create(
     pool: web::Data<PgPool>,
     auth: AuthUser,
@@ -148,6 +180,18 @@ pub async fn create(
     Ok(HttpResponse::Created().json(row_to_product(&r)))
 }
 
+#[utoipa::path(
+    patch, path = "/api/products/{id}",
+    params(("id" = String, Path, description = "Product UUID")),
+    request_body = UpdateProductInput,
+    responses(
+        (status = 200, description = "Updated product", body = Product),
+        (status = 403, description = "Must own the product or be ADMIN"),
+        (status = 404, description = "Not found"),
+    ),
+    security(("BearerAuth" = [])),
+    tag = "Products"
+)]
 pub async fn update(
     pool: web::Data<PgPool>,
     auth: AuthUser,
@@ -215,6 +259,16 @@ pub async fn update(
     Ok(HttpResponse::Ok().json(row_to_product(&r)))
 }
 
+#[utoipa::path(
+    delete, path = "/api/products/{id}",
+    params(("id" = String, Path, description = "Product UUID")),
+    responses(
+        (status = 200, description = "Product de-listed"),
+        (status = 403, description = "Must own the product or be ADMIN"),
+    ),
+    security(("BearerAuth" = [])),
+    tag = "Products"
+)]
 pub async fn delete(
     pool: web::Data<PgPool>,
     auth: AuthUser,

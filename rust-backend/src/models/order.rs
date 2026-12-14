@@ -4,7 +4,7 @@ use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
 /// An order row as stored in the database.
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct Order {
     pub id:               String,
     pub buyer_id:         String,
@@ -49,7 +49,7 @@ pub struct CreateOrderInput {
 }
 
 /// Request body for PATCH /api/orders/:id
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateOrderStatus {
     pub status: String, // e.g. "PREPARING", "PICKED_UP", "DELIVERED"
 }
