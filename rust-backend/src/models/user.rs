@@ -41,6 +41,26 @@ pub struct RegisterInput {
     pub role:     Option<String>,
 }
 
+impl RegisterInput {
+    pub fn validate(&self) -> Result<(), String> {
+        let name = self.name.trim();
+        if name.len() < 2 || name.len() > 100 {
+            return Err("Name must be 2–100 characters".to_string());
+        }
+        if !self.email.contains('@') || !self.email.contains('.') {
+            return Err("Invalid email address".to_string());
+        }
+        if self.password.len() < 8 {
+            return Err("Password must be at least 8 characters".to_string());
+        }
+        let phone = self.phone.trim();
+        if !phone.is_empty() && (phone.len() < 7 || phone.len() > 20) {
+            return Err("Phone must be 7–20 characters".to_string());
+        }
+        Ok(())
+    }
+}
+
 /// Request body for POST /api/auth/login
 #[derive(Debug, Deserialize)]
 pub struct LoginInput {

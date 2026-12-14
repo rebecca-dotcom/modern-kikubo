@@ -11,6 +11,15 @@ pub struct ActivateBody {
     pub is_active: bool,
 }
 
+/// Optional pagination query params.
+/// When `page` is absent the endpoint returns a plain JSON array (backward-compatible).
+/// When `page` is present it returns `{data, total, page, per_page, pages}`.
+#[derive(Deserialize)]
+pub struct PaginationParams {
+    pub page:     Option<i64>,
+    pub per_page: Option<i64>,
+}
+
 #[derive(Deserialize)]
 pub struct RegisterBodaBody {
     pub name:     String,
@@ -104,29 +113,63 @@ pub async fn stats(
 
 // ── 2. Users list ────────────────────────────────────────────────────────────
 pub async fn list_users(
-    pool: web::Data<PgPool>,
-    auth: AuthUser,
+    pool:  web::Data<PgPool>,
+    auth:  AuthUser,
+    query: web::Query<PaginationParams>,
 ) -> Result<HttpResponse, AppError> {
     if auth.role != "ADMIN" {
         return Err(AppError::Forbidden);
     }
 
-    let users = sqlx::query(
-        r#"SELECT id, name, email, phone, role::text as role
-           FROM "User" ORDER BY "createdAt" DESC"#,
+    // No `page` param → return plain array (backward-compatible with admin-py)
+    if query.page.is_none() {
+        let users = sqlx::query(
+            r#"SELECT id, name, email, phone, role::text as role
+               FROM "User" ORDER BY "createdAt" DESC"#,
+        )
+        .fetch_all(pool.as_ref()).await?
+        .into_iter()
+        .map(|r| serde_json::json!({
+            "id":    r.get::<String, _>("id"),
+            "name":  r.get::<String, _>("name"),
+            "email": r.get::<String, _>("email"),
+            "phone": r.get::<Option<String>, _>("phone").unwrap_or_default(),
+            "role":  r.get::<Option<String>, _>("role").unwrap_or_default(),
+        }))
+        .collect::<Vec<_>>();
+        return Ok(HttpResponse::Ok().json(users));
+    }
+
+    let page     = query.page.unwrap_or(1).max(1);
+    let per_page = query.per_page.unwrap_or(20).clamp(1, 100);
+    let offset   = (page - 1) * per_page;
+
+    let rows = sqlx::query(
+        r#"SELECT id, name, email, phone, role::text as role,
+                  COUNT(*) OVER() as total
+           FROM "User" ORDER BY "createdAt" DESC
+           LIMIT $1 OFFSET $2"#,
     )
-    .fetch_all(pool.as_ref()).await?
-    .into_iter()
-    .map(|r| serde_json::json!({
+    .bind(per_page).bind(offset)
+    .fetch_all(pool.as_ref()).await?;
+
+    let total: i64 = rows.first().map(|r| r.get::<i64, _>("total")).unwrap_or(0);
+    let pages = (total + per_page - 1) / per_page;
+    let data  = rows.into_iter().map(|r| serde_json::json!({
         "id":    r.get::<String, _>("id"),
         "name":  r.get::<String, _>("name"),
         "email": r.get::<String, _>("email"),
         "phone": r.get::<Option<String>, _>("phone").unwrap_or_default(),
         "role":  r.get::<Option<String>, _>("role").unwrap_or_default(),
-    }))
-    .collect::<Vec<_>>();
+    })).collect::<Vec<_>>();
 
-    Ok(HttpResponse::Ok().json(users))
+    Ok(HttpResponse::Ok().json(serde_json::json!({
+        "data":     data,
+        "total":    total,
+        "page":     page,
+        "per_page": per_page,
+        "pages":    pages,
+    })))
 }
 
 // ── 3. Vendors (with product count) ─────────────────────────────────────────
@@ -267,39 +310,15 @@ pub async fn list_subscriptions(
 
 // ── 8. Orders (with buyer / vendor / boda / payment JOINs) ──────────────────
 pub async fn list_orders(
-    pool: web::Data<PgPool>,
-    auth: AuthUser,
+    pool:  web::Data<PgPool>,
+    auth:  AuthUser,
+    query: web::Query<PaginationParams>,
 ) -> Result<HttpResponse, AppError> {
     if auth.role != "ADMIN" {
         return Err(AppError::Forbidden);
     }
 
-    let orders = sqlx::query(r#"
-        SELECT o.id,
-               o.status::text      as status,
-               o."totalAmount"     as total_amount,
-               o."deliveryFee"     as delivery_fee,
-               o."deliveryAddress" as delivery_address,
-               o."createdAt"       as created_at,
-               ub.name             as buyer_name,
-               ub.email            as buyer_email,
-               v."shopName"        as vendor_shop,
-               bd."plateNo"        as boda_plate,
-               uboda.name          as boda_name,
-               pay.status::text    as pay_status,
-               pay.method::text    as pay_method,
-               pay.reference       as pay_ref
-        FROM "Order" o
-        JOIN  "User"    ub    ON ub.id    = o."buyerId"
-        JOIN  "Vendor"  v     ON v.id     = o."vendorId"
-        LEFT JOIN "Boda"    bd    ON bd.id    = o."bodaId"
-        LEFT JOIN "User"    uboda ON uboda.id = bd."userId"
-        LEFT JOIN "Payment" pay   ON pay."orderId" = o.id
-        ORDER BY o."createdAt" DESC
-    "#)
-    .fetch_all(pool.as_ref()).await?
-    .into_iter()
-    .map(|r| {
+    fn row_to_json(r: &sqlx::postgres::PgRow) -> serde_json::Value {
         let boda_plate = r.get::<Option<String>, _>("boda_plate");
         let boda_json = boda_plate.as_ref().map(|plate| serde_json::json!({
             "plateNo": plate,
@@ -323,10 +342,81 @@ pub async fn list_orders(
             "boda":    boda_json,
             "payment": pay_json,
         })
-    })
-    .collect::<Vec<_>>();
+    }
 
-    Ok(HttpResponse::Ok().json(orders))
+    // No `page` param → return plain array (backward-compatible with admin-py)
+    if query.page.is_none() {
+        let orders = sqlx::query(r#"
+            SELECT o.id,
+                   o.status::text      as status,
+                   o."totalAmount"     as total_amount,
+                   o."deliveryFee"     as delivery_fee,
+                   o."deliveryAddress" as delivery_address,
+                   o."createdAt"       as created_at,
+                   ub.name             as buyer_name,
+                   ub.email            as buyer_email,
+                   v."shopName"        as vendor_shop,
+                   bd."plateNo"        as boda_plate,
+                   uboda.name          as boda_name,
+                   pay.status::text    as pay_status,
+                   pay.method::text    as pay_method,
+                   pay.reference       as pay_ref
+            FROM "Order" o
+            JOIN  "User"    ub    ON ub.id    = o."buyerId"
+            JOIN  "Vendor"  v     ON v.id     = o."vendorId"
+            LEFT JOIN "Boda"    bd    ON bd.id    = o."bodaId"
+            LEFT JOIN "User"    uboda ON uboda.id = bd."userId"
+            LEFT JOIN "Payment" pay   ON pay."orderId" = o.id
+            ORDER BY o."createdAt" DESC
+        "#)
+        .fetch_all(pool.as_ref()).await?;
+        let data: Vec<_> = orders.iter().map(row_to_json).collect();
+        return Ok(HttpResponse::Ok().json(data));
+    }
+
+    let page     = query.page.unwrap_or(1).max(1);
+    let per_page = query.per_page.unwrap_or(20).clamp(1, 100);
+    let offset   = (page - 1) * per_page;
+
+    let rows = sqlx::query(r#"
+        SELECT o.id,
+               o.status::text      as status,
+               o."totalAmount"     as total_amount,
+               o."deliveryFee"     as delivery_fee,
+               o."deliveryAddress" as delivery_address,
+               o."createdAt"       as created_at,
+               ub.name             as buyer_name,
+               ub.email            as buyer_email,
+               v."shopName"        as vendor_shop,
+               bd."plateNo"        as boda_plate,
+               uboda.name          as boda_name,
+               pay.status::text    as pay_status,
+               pay.method::text    as pay_method,
+               pay.reference       as pay_ref,
+               COUNT(*) OVER()     as total
+        FROM "Order" o
+        JOIN  "User"    ub    ON ub.id    = o."buyerId"
+        JOIN  "Vendor"  v     ON v.id     = o."vendorId"
+        LEFT JOIN "Boda"    bd    ON bd.id    = o."bodaId"
+        LEFT JOIN "User"    uboda ON uboda.id = bd."userId"
+        LEFT JOIN "Payment" pay   ON pay."orderId" = o.id
+        ORDER BY o."createdAt" DESC
+        LIMIT $1 OFFSET $2
+    "#)
+    .bind(per_page).bind(offset)
+    .fetch_all(pool.as_ref()).await?;
+
+    let total: i64 = rows.first().map(|r| r.get::<i64, _>("total")).unwrap_or(0);
+    let pages = (total + per_page - 1) / per_page;
+    let data: Vec<_> = rows.iter().map(row_to_json).collect();
+
+    Ok(HttpResponse::Ok().json(serde_json::json!({
+        "data":     data,
+        "total":    total,
+        "page":     page,
+        "per_page": per_page,
+        "pages":    pages,
+    })))
 }
 
 // ── 9. Single order ──────────────────────────────────────────────────────────

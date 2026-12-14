@@ -146,7 +146,7 @@ async fn main() -> std::io::Result<()> {
                 }))
             }))
 
-            // Mount all API routes (auth, products, orders, vendors, admin, etc.)
+            // All API routes including rate-limited /api/auth
             .configure(routes::configure)
     })
     .bind(format!("0.0.0.0:{}", settings.port))?
