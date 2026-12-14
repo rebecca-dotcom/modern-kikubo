@@ -13,6 +13,10 @@ actix-cors     = "0.7"
 actix-ws       = "0.3"   # WebSocket support (Session 12 — real-time backend)
 actix-governor = "0.5"   # IP-based rate limiting (brute-force protection on /auth)
 
+# ── API documentation ────────────────────────────────────────────────────────
+utoipa             = { version = "4", features = ["actix_extras", "chrono"] }
+utoipa-swagger-ui  = { version = "7", features = ["actix-web"] }
+
 # ── Async runtime ────────────────────────────────────────────────────────────
 # Tokio is the async executor; actix-web requires it.
 tokio = { version = "1", features = ["full"] }

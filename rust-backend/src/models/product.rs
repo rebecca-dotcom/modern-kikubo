@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 /// A product row as stored in the database.
 /// `photos` is a PostgreSQL text[] array mapped to Vec<String>.
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct Product {
     pub id:           String,
     pub vendor_id:    String,
@@ -21,7 +21,7 @@ pub struct Product {
 }
 
 /// Request body for POST /api/products
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CreateProductInput {
     pub title:       String,
     pub description: Option<String>,
@@ -33,7 +33,7 @@ pub struct CreateProductInput {
 }
 
 /// Request body for PATCH /api/products/:id — all fields optional
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateProductInput {
     pub title:       Option<String>,
     pub description: Option<String>,

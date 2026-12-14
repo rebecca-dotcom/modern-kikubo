@@ -10,6 +10,15 @@ use crate::{
     models::user::{AuthResponse, LoginInput, RegisterInput, UserPublic},
 };
 
+#[utoipa::path(
+    post, path = "/api/auth/register",
+    request_body = RegisterInput,
+    responses(
+        (status = 201, description = "Account created", body = AuthResponse),
+        (status = 400, description = "Validation error or duplicate email/phone"),
+    ),
+    tag = "Auth"
+)]
 pub async fn register(
     pool:     web::Data<PgPool>,
     settings: web::Data<Settings>,
@@ -57,6 +66,15 @@ pub async fn register(
     Ok(HttpResponse::Created().json(AuthResponse { token, user }))
 }
 
+#[utoipa::path(
+    post, path = "/api/auth/login",
+    request_body = LoginInput,
+    responses(
+        (status = 200, description = "Login successful", body = AuthResponse),
+        (status = 401, description = "Invalid credentials"),
+    ),
+    tag = "Auth"
+)]
 pub async fn login(
     pool:     web::Data<PgPool>,
     settings: web::Data<Settings>,
@@ -94,6 +112,15 @@ pub async fn login(
     }))
 }
 
+#[utoipa::path(
+    get, path = "/api/auth/me",
+    responses(
+        (status = 200, description = "Current authenticated user", body = UserPublic),
+        (status = 401, description = "Missing or invalid token"),
+    ),
+    security(("BearerAuth" = [])),
+    tag = "Auth"
+)]
 pub async fn me(
     pool: web::Data<PgPool>,
     auth: AuthUser,

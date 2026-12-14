@@ -21,7 +21,7 @@ pub struct User {
 }
 
 /// Safe public representation — password hash intentionally excluded.
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct UserPublic {
     pub id:    String,
     pub name:  String,
@@ -31,7 +31,7 @@ pub struct UserPublic {
 }
 
 /// Request body for POST /api/auth/register
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct RegisterInput {
     pub name:     String,
     pub email:    String,
@@ -62,14 +62,14 @@ impl RegisterInput {
 }
 
 /// Request body for POST /api/auth/login
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct LoginInput {
     pub email:    String,
     pub password: String,
 }
 
 /// Response returned after a successful register or login.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct AuthResponse {
     pub token: String,
     pub user:  UserPublic,

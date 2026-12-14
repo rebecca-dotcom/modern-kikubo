@@ -30,6 +30,15 @@ pub struct RegisterBodaBody {
 }
 
 // ── 1. Platform stats ────────────────────────────────────────────────────────
+#[utoipa::path(
+    get, path = "/api/admin/stats",
+    responses(
+        (status = 200, description = "Platform-wide counts and revenue figures"),
+        (status = 403, description = "ADMIN role required"),
+    ),
+    security(("BearerAuth" = [])),
+    tag = "Admin"
+)]
 pub async fn stats(
     pool: web::Data<PgPool>,
     auth: AuthUser,
@@ -112,6 +121,19 @@ pub async fn stats(
 }
 
 // ── 2. Users list ────────────────────────────────────────────────────────────
+#[utoipa::path(
+    get, path = "/api/admin/users",
+    params(
+        ("page"     = Option<i64>, Query, description = "Page number (1-based). Omit for full list."),
+        ("per_page" = Option<i64>, Query, description = "Items per page (max 100, default 20)."),
+    ),
+    responses(
+        (status = 200, description = "All users (array) or paginated object when ?page is supplied"),
+        (status = 403, description = "ADMIN role required"),
+    ),
+    security(("BearerAuth" = [])),
+    tag = "Admin"
+)]
 pub async fn list_users(
     pool:  web::Data<PgPool>,
     auth:  AuthUser,
@@ -309,6 +331,19 @@ pub async fn list_subscriptions(
 }
 
 // ── 8. Orders (with buyer / vendor / boda / payment JOINs) ──────────────────
+#[utoipa::path(
+    get, path = "/api/admin/orders",
+    params(
+        ("page"     = Option<i64>, Query, description = "Page number (1-based). Omit for full list."),
+        ("per_page" = Option<i64>, Query, description = "Items per page (max 100, default 20)."),
+    ),
+    responses(
+        (status = 200, description = "All orders with joins (array) or paginated object when ?page is supplied"),
+        (status = 403, description = "ADMIN role required"),
+    ),
+    security(("BearerAuth" = [])),
+    tag = "Admin"
+)]
 pub async fn list_orders(
     pool:  web::Data<PgPool>,
     auth:  AuthUser,

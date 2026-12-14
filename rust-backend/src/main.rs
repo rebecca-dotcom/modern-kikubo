@@ -20,9 +20,12 @@ use actix_cors::Cors;
 use actix_web::{web, App, HttpServer};
 use tokio::sync::broadcast;
 use tracing_actix_web::TracingLogger;
+use utoipa::OpenApi;
+use utoipa_swagger_ui::SwaggerUi;
 
 mod config;
 mod db;
+mod docs;
 mod email;
 mod errors;
 mod middleware;
@@ -145,6 +148,12 @@ async fn main() -> std::io::Result<()> {
                     "app":    "Modern Kikubo (Rust / Actix-web)"
                 }))
             }))
+
+            // Swagger UI — interactive API docs at /api/docs
+            .service(
+                SwaggerUi::new("/api/docs/{_:.*}")
+                    .url("/api/docs/openapi.json", docs::ApiDoc::openapi()),
+            )
 
             // All API routes including rate-limited /api/auth
             .configure(routes::configure)

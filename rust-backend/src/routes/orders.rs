@@ -37,6 +37,15 @@ const ORDER_COLS: &str = r#"
     FROM "Order"
 "#;
 
+#[utoipa::path(
+    get, path = "/api/orders",
+    responses(
+        (status = 200, description = "Orders filtered by role (BUYER sees own, VENDOR sees shop orders, ADMIN sees all)", body = Vec<Order>),
+        (status = 401, description = "Unauthorized"),
+    ),
+    security(("BearerAuth" = [])),
+    tag = "Orders"
+)]
 pub async fn list(
     pool: web::Data<PgPool>,
     auth: AuthUser,
@@ -75,6 +84,18 @@ pub async fn list(
     Ok(HttpResponse::Ok().json(orders))
 }
 
+#[utoipa::path(
+    patch, path = "/api/orders/{id}",
+    params(("id" = String, Path, description = "Order UUID")),
+    request_body = UpdateOrderStatus,
+    responses(
+        (status = 200, description = "Status updated"),
+        (status = 400, description = "Invalid status transition"),
+        (status = 401, description = "Unauthorized"),
+    ),
+    security(("BearerAuth" = [])),
+    tag = "Orders"
+)]
 pub async fn update_status(
     pool:      web::Data<PgPool>,
     broadcast: web::Data<broadcast::Sender<String>>,
