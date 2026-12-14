@@ -270,3 +270,74 @@ async fn test_vendor_toggle_requires_admin() {
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status(), 401);
 }
+
+// ── Boda rider login fixture ──────────────────────────────────────────────────
+//
+// Seeds a BODA user directly in the DB (bypassing the admin-only registration
+// endpoint), exercises the full login → /me path, then cleans up.
+// Note: the DB enforces NOT NULL on phone, so phone is always present;
+// the Option<String> handling in the Rust code is defensive for future schema
+// changes.
+
+#[actix_web::test]
+async fn test_boda_rider_login_and_me() {
+    use bcrypt::{hash, DEFAULT_COST};
+
+    dotenv::dotenv().ok();
+    let settings = modern_kikubo_api::config::Settings::from_env()
+        .expect("Missing env vars");
+    let pool = modern_kikubo_api::db::create_pool(&settings.database_url)
+        .await
+        .expect("Cannot connect to PostgreSQL");
+
+    // Seed a BODA user + Boda record
+    let uid     = uuid::Uuid::new_v4().to_string();
+    let boda_id = uuid::Uuid::new_v4().to_string();
+    let uid2    = uuid::Uuid::new_v4();
+    let email   = format!("boda_fixture_{}@example.com", uid2);
+    let phone   = format!("+256{}", &uid2.to_string().replace('-', "")[..9]);
+    let hashed  = hash("bodapass123", DEFAULT_COST).unwrap();
+
+    sqlx::query(
+        r#"INSERT INTO "User" (id, name, email, phone, password, role)
+           VALUES ($1, $2, $3, $4, $5, 'BODA'::"Role")"#,
+    )
+    .bind(&uid).bind("Fixture Rider").bind(&email).bind(&phone).bind(&hashed)
+    .execute(&pool).await.expect("insert User fixture");
+
+    sqlx::query(r#"INSERT INTO "Boda" (id, "userId", "plateNo") VALUES ($1, $2, $3)"#)
+        .bind(&boda_id).bind(&uid).bind("UG000T")
+        .execute(&pool).await.expect("insert Boda fixture");
+
+    // ── assertions ───────────────────────────────────────────────────────────
+    let app = build_app!();
+
+    let login = test::call_service(&app,
+        test::TestRequest::post()
+            .uri("/api/auth/login")
+            .set_json(json!({ "email": &email, "password": "bodapass123" }))
+            .to_request(),
+    ).await;
+    assert_eq!(login.status(), 200, "boda rider should be able to log in");
+    let body: Value = test::read_body_json(login).await;
+    assert_eq!(body["user"]["role"], "BODA", "role must be BODA");
+    assert_eq!(body["user"]["phone"], phone, "phone must round-trip correctly");
+
+    let token = body["token"].as_str().expect("token missing");
+
+    let me = test::call_service(&app,
+        test::TestRequest::get()
+            .uri("/api/auth/me")
+            .append_header(("Authorization", format!("Bearer {}", token)))
+            .to_request(),
+    ).await;
+    assert_eq!(me.status(), 200, "/api/auth/me must work for boda rider");
+    let me_body: Value = test::read_body_json(me).await;
+    assert_eq!(me_body["role"], "BODA");
+
+    // ── cleanup ──────────────────────────────────────────────────────────────
+    sqlx::query(r#"DELETE FROM "Boda" WHERE id = $1"#)
+        .bind(&boda_id).execute(&pool).await.ok();
+    sqlx::query(r#"DELETE FROM "User" WHERE id = $1"#)
+        .bind(&uid).execute(&pool).await.ok();
+}
