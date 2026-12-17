@@ -75,7 +75,7 @@ async fn generate_ai_fields(api_key: &str, photo_url: &str, title: &str, categor
     });
 
     // Try models in order — fall through to next on 503/404
-    let models = ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-2.0-flash-lite"];
+    let models = ["gemini-3.8-flash-lite", "gemini-3.8-flash", "gemini-2.0-flash-lite", "gemini-2.5-flash"];
     let mut resp = serde_json::Value::Null;
     let mut called_ok = false;
     'outer: for model in models {
@@ -502,37 +502,54 @@ pub async fn ai_test(
         "contents": [{"parts": [{"text": "Reply with exactly: working"}]}]
     });
 
-    let models = ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-2.0-flash-lite"];
+    let models = [
+        "gemini-3.8-flash-lite",
+        "gemini-3.8-flash",
+        "gemini-2.0-flash-lite",
+        "gemini-2.5-flash",
+    ];
+    let mut last_error = serde_json::json!("no models responded");
     for model in models {
         let url = format!(
             "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
             model, api_key
         );
-        let v = match client.post(&url).json(&body).send().await {
-            Err(e) => return HttpResponse::Ok().json(serde_json::json!({
-                "ok": false, "error": format!("Network error: {}", e)
-            })),
-            Ok(r) => match r.json::<serde_json::Value>().await {
+        // Retry up to 3 times on 503
+        for attempt in 0..3u8 {
+            let v = match client.post(&url).json(&body).send().await {
                 Err(e) => return HttpResponse::Ok().json(serde_json::json!({
-                    "ok": false, "error": format!("Bad JSON: {}", e)
+                    "ok": false, "error": format!("Network error: {}", e)
                 })),
-                Ok(v) => v,
-            },
-        };
-        let code = v["error"]["code"].as_i64().unwrap_or(0);
-        if code == 404 { continue; } // try next model
-        if let Some(err) = v.get("error") {
+                Ok(r) => match r.json::<serde_json::Value>().await {
+                    Err(e) => return HttpResponse::Ok().json(serde_json::json!({
+                        "ok": false, "error": format!("Bad JSON: {}", e)
+                    })),
+                    Ok(v) => v,
+                },
+            };
+            let code = v["error"]["code"].as_i64().unwrap_or(0);
+            if code == 404 { break; } // model doesn't exist, try next
+            if code == 503 {
+                if attempt < 2 {
+                    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                    continue;
+                }
+                last_error = v["error"].clone();
+                break;
+            }
+            if let Some(err) = v.get("error") {
+                return HttpResponse::Ok().json(serde_json::json!({
+                    "ok": false, "model": model, "error": err
+                }));
+            }
+            let text = v["candidates"][0]["content"]["parts"][0]["text"]
+                .as_str().unwrap_or("(no text)");
             return HttpResponse::Ok().json(serde_json::json!({
-                "ok": false, "model": model, "error": err
+                "ok": true, "model": model, "response": text
             }));
         }
-        let text = v["candidates"][0]["content"]["parts"][0]["text"]
-            .as_str().unwrap_or("(no text)");
-        return HttpResponse::Ok().json(serde_json::json!({
-            "ok": true, "model": model, "response": text
-        }));
     }
     HttpResponse::Ok().json(serde_json::json!({
-        "ok": false, "error": "all models returned 404 — check API key"
+        "ok": false, "error": last_error
     }))
 }
