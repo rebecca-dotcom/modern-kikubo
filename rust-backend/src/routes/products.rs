@@ -459,3 +459,52 @@ pub async fn delete(
 
     Ok(HttpResponse::Ok().json(serde_json::json!({ "success": true })))
 }
+
+/// GET /api/ai-test — public endpoint to verify the Gemini API key works.
+/// Returns {"ok": true, "response": "..."} or {"ok": false, "error": "..."}
+pub async fn ai_test(
+    settings: web::Data<Settings>,
+) -> HttpResponse {
+    let api_key = &settings.gemini_api_key;
+    if api_key.is_empty() {
+        return HttpResponse::Ok().json(serde_json::json!({
+            "ok": false,
+            "error": "GEMINI_API_KEY is not set on this server"
+        }));
+    }
+
+    let client = reqwest::Client::new();
+    let url = format!(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={}",
+        api_key
+    );
+    let body = serde_json::json!({
+        "contents": [{"parts": [{"text": "Reply with exactly: working"}]}]
+    });
+
+    match client.post(&url).json(&body).send().await {
+        Err(e) => HttpResponse::Ok().json(serde_json::json!({
+            "ok": false, "error": format!("Network error: {}", e)
+        })),
+        Ok(resp) => {
+            match resp.json::<serde_json::Value>().await {
+                Err(e) => HttpResponse::Ok().json(serde_json::json!({
+                    "ok": false, "error": format!("Bad JSON: {}", e)
+                })),
+                Ok(v) => {
+                    if let Some(err) = v.get("error") {
+                        HttpResponse::Ok().json(serde_json::json!({
+                            "ok": false, "error": err
+                        }))
+                    } else {
+                        let text = v["candidates"][0]["content"]["parts"][0]["text"]
+                            .as_str().unwrap_or("(no text)");
+                        HttpResponse::Ok().json(serde_json::json!({
+                            "ok": true, "response": text
+                        }))
+                    }
+                }
+            }
+        }
+    }
+}
