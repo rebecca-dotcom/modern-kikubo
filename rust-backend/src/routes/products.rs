@@ -426,10 +426,36 @@ pub async fn delete(
         return Err(AppError::Forbidden);
     }
     let id = path.into_inner();
-    sqlx::query(r#"UPDATE "Product" SET "isAvailable" = false WHERE id = $1"#)
+
+    if auth.role == "ADMIN" {
+        // Admins can delete any product
+        sqlx::query(r#"DELETE FROM "Product" WHERE id = $1"#)
+            .bind(&id)
+            .execute(pool.as_ref())
+            .await?;
+    } else {
+        // Vendors can only delete their own products
+        let vendor_id: String = sqlx::query(
+            r#"SELECT id FROM "Vendor" WHERE "userId" = $1"#,
+        )
+        .bind(&auth.id)
+        .fetch_optional(pool.as_ref())
+        .await?
+        .ok_or(AppError::Forbidden)?
+        .get("id");
+
+        let result = sqlx::query(
+            r#"DELETE FROM "Product" WHERE id = $1 AND "vendorId" = $2"#,
+        )
         .bind(&id)
+        .bind(&vendor_id)
         .execute(pool.as_ref())
         .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::NotFound);
+        }
+    }
 
     Ok(HttpResponse::Ok().json(serde_json::json!({ "success": true })))
 }

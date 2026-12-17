@@ -42,7 +42,7 @@ pub async fn my_profile(
                   category::text as category, size,
                   condition::text as condition,
                   photos, "isAvailable" as is_available
-           FROM "Product" WHERE "vendorId" = $1 ORDER BY "createdAt" DESC"#,
+           FROM "Product" WHERE "vendorId" = $1 AND "isAvailable" = true ORDER BY "createdAt" DESC"#,
     )
     .bind(&vendor_id)
     .fetch_all(pool.as_ref())
