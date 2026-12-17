@@ -71,7 +71,8 @@ pub async fn generate_ai_fields(api_key: &str, photo_url: &str, title: &str, cat
             {"inlineData": {"mimeType": mime, "data": b64}},
             {"text": prompt}
         ]}],
-        "generationConfig": {"maxOutputTokens": 200, "temperature": 0.3}
+        "generationConfig": {"maxOutputTokens": 1024, "temperature": 0.3},
+        "thinkingConfig": {"thinkingBudget": 0}
     });
 
     // Try models in order — fall through to next on 503/404
@@ -515,7 +516,8 @@ pub async fn ai_vision_test(
             {"inlineData": {"mimeType": "image/jpeg", "data": b64}},
             {"text": "Describe this clothing item in 1-2 sentences. Return ONLY valid JSON: {\"size\":\"M\",\"material\":\"cotton\",\"length\":\"midi\",\"description\":\"...\"}" }
         ]}],
-        "generationConfig": {"maxOutputTokens": 200}
+        "generationConfig": {"maxOutputTokens": 1024},
+        "thinkingConfig": {"thinkingBudget": 0}
     });
 
     match client.post(&url).json(&body).send().await {
