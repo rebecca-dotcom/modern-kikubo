@@ -74,19 +74,43 @@ async fn generate_ai_fields(api_key: &str, photo_url: &str, title: &str, categor
         "generationConfig": {"maxOutputTokens": 200, "temperature": 0.3}
     });
 
-    let url = format!(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key={}",
-        api_key
-    );
-
-    let http_resp = match client.post(&url).json(&body).send().await {
-        Ok(r) => r,
-        Err(e) => { tracing::warn!(error = %e, "AI: Gemini HTTP request failed"); return None; }
-    };
-    let resp: serde_json::Value = match http_resp.json().await {
-        Ok(v) => v,
-        Err(e) => { tracing::warn!(error = %e, "AI: Gemini response not valid JSON"); return None; }
-    };
+    // Try models in order — fall through to next on 503/404
+    let models = ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-2.0-flash-lite"];
+    let mut resp = serde_json::Value::Null;
+    let mut called_ok = false;
+    'outer: for model in models {
+        let url = format!(
+            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
+            model, api_key
+        );
+        for attempt in 0..3u8 {
+            let http_resp = match client.post(&url).json(&body).send().await {
+                Ok(r) => r,
+                Err(e) => { tracing::warn!(error = %e, "AI: Gemini HTTP request failed"); continue; }
+            };
+            let v: serde_json::Value = match http_resp.json().await {
+                Ok(v) => v,
+                Err(e) => { tracing::warn!(error = %e, "AI: Gemini response not valid JSON"); continue; }
+            };
+            let code = v["error"]["code"].as_i64().unwrap_or(0);
+            if code == 503 {
+                tracing::warn!(model, attempt, "AI: 503 busy, retrying");
+                tokio::time::sleep(std::time::Duration::from_secs(2 + attempt as u64 * 3)).await;
+                continue;
+            }
+            if code == 404 {
+                tracing::warn!(model, "AI: model not found, trying next");
+                continue 'outer;
+            }
+            resp = v;
+            called_ok = true;
+            break 'outer;
+        }
+    }
+    if !called_ok {
+        tracing::warn!("AI: all models failed or busy");
+        return None;
+    }
 
     // Log any error Gemini returned (bad key, quota exceeded, etc.)
     if let Some(err) = resp.get("error") {
@@ -474,37 +498,41 @@ pub async fn ai_test(
     }
 
     let client = reqwest::Client::new();
-    let url = format!(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key={}",
-        api_key
-    );
     let body = serde_json::json!({
         "contents": [{"parts": [{"text": "Reply with exactly: working"}]}]
     });
 
-    match client.post(&url).json(&body).send().await {
-        Err(e) => HttpResponse::Ok().json(serde_json::json!({
-            "ok": false, "error": format!("Network error: {}", e)
-        })),
-        Ok(resp) => {
-            match resp.json::<serde_json::Value>().await {
-                Err(e) => HttpResponse::Ok().json(serde_json::json!({
+    let models = ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-2.0-flash-lite"];
+    for model in models {
+        let url = format!(
+            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
+            model, api_key
+        );
+        let v = match client.post(&url).json(&body).send().await {
+            Err(e) => return HttpResponse::Ok().json(serde_json::json!({
+                "ok": false, "error": format!("Network error: {}", e)
+            })),
+            Ok(r) => match r.json::<serde_json::Value>().await {
+                Err(e) => return HttpResponse::Ok().json(serde_json::json!({
                     "ok": false, "error": format!("Bad JSON: {}", e)
                 })),
-                Ok(v) => {
-                    if let Some(err) = v.get("error") {
-                        HttpResponse::Ok().json(serde_json::json!({
-                            "ok": false, "error": err
-                        }))
-                    } else {
-                        let text = v["candidates"][0]["content"]["parts"][0]["text"]
-                            .as_str().unwrap_or("(no text)");
-                        HttpResponse::Ok().json(serde_json::json!({
-                            "ok": true, "response": text
-                        }))
-                    }
-                }
-            }
+                Ok(v) => v,
+            },
+        };
+        let code = v["error"]["code"].as_i64().unwrap_or(0);
+        if code == 404 { continue; } // try next model
+        if let Some(err) = v.get("error") {
+            return HttpResponse::Ok().json(serde_json::json!({
+                "ok": false, "model": model, "error": err
+            }));
         }
+        let text = v["candidates"][0]["content"]["parts"][0]["text"]
+            .as_str().unwrap_or("(no text)");
+        return HttpResponse::Ok().json(serde_json::json!({
+            "ok": true, "model": model, "response": text
+        }));
     }
+    HttpResponse::Ok().json(serde_json::json!({
+        "ok": false, "error": "all models returned 404 — check API key"
+    }))
 }
