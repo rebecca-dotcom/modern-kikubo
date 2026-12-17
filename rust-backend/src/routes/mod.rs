@@ -115,5 +115,8 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         .route("/ws", web::get().to(ws::ws_handler))
 
         // AI key diagnostic — public, returns Gemini status
-        .route("/api/ai-test", web::get().to(products::ai_test));
+        .route("/api/ai-test", web::get().to(products::ai_test))
+
+        // AI vision diagnostic — tests image analysis on a real product photo
+        .route("/api/ai-vision-test", web::get().to(products::ai_vision_test));
 }
