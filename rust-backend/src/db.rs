@@ -38,5 +38,11 @@ pub async fn create_pool(database_url: &str) -> Result<PgPool, sqlx::Error> {
         .execute(&pool)
         .await?;
 
+    // Add AI-detected clothing attributes to Product table (idempotent).
+    sqlx::query(r#"ALTER TABLE "Product" ADD COLUMN IF NOT EXISTS material TEXT"#)
+        .execute(&pool).await?;
+    sqlx::query(r#"ALTER TABLE "Product" ADD COLUMN IF NOT EXISTS length TEXT"#)
+        .execute(&pool).await?;
+
     Ok(pool)
 }

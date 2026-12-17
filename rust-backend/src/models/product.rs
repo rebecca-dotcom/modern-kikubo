@@ -14,6 +14,8 @@ pub struct Product {
     pub price:        i32,
     pub category:     String,
     pub size:         Option<String>,
+    pub material:     Option<String>,
+    pub length:       Option<String>,
     pub condition:    String,
     pub photos:       Vec<String>,
     pub is_available: bool,

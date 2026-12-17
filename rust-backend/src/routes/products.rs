@@ -11,16 +11,22 @@ use crate::{
     models::product::{CreateProductInput, UpdateProductInput, Product},
 };
 
-/// Calls Gemini Flash Vision API to generate a fashion product description.
-/// Returns None silently on any error so product creation is never blocked.
-async fn generate_ai_description(api_key: &str, photo_url: &str, title: &str, category: &str) -> Option<String> {
+struct AiFields {
+    description: String,
+    size:        Option<String>,
+    material:    Option<String>,
+    length:      Option<String>,
+}
+
+/// Calls Gemini Flash Vision API to detect size, material, length, width and
+/// generate a product description. Returns None silently on any error.
+async fn generate_ai_fields(api_key: &str, photo_url: &str, title: &str, category: &str) -> Option<AiFields> {
     if api_key.is_empty() {
         return None;
     }
 
     let client = reqwest::Client::new();
 
-    // Download the photo and base64-encode it.
     let img_bytes = client.get(photo_url).send().await.ok()?.bytes().await.ok()?;
     let b64 = B64.encode(&img_bytes);
 
@@ -29,11 +35,19 @@ async fn generate_ai_description(api_key: &str, photo_url: &str, title: &str, ca
                else { "image/jpeg" };
 
     let prompt = format!(
-        "You are describing a second-hand clothing item on Modern Kikubo, a Kampala street-market \
-         app. The item is titled '{}' in the {} category. Looking at this photo write a 2-3 sentence \
-         product description covering: apparent fabric or material, style and fit, visible condition, \
-         and any notable features (pattern, embellishments, etc.). Be concise and honest. \
-         Do not start with 'This item' or 'This product'.",
+        "Analyze this second-hand clothing photo from Modern Kikubo marketplace (Kampala). \
+         The item is titled '{}' in the {} category. \
+         Return ONLY valid JSON (no markdown fences, no extra text) with these exact fields:\n\
+         - \"size\": best matching size from [XXS, XS, S, M, L, XL, XXL, XXXL] based on how \
+           the garment looks, or a measurement if visible (e.g. \"32 inches\"), or null if unclear\n\
+         - \"material\": fabric/material name (e.g. \"cotton\", \"polyester\", \"chiffon\", \
+           \"denim\", \"linen\"), or null if unclear\n\
+         - \"length\": garment length descriptor \
+           (e.g. \"mini\", \"midi\", \"maxi\", \"cropped\", \"regular\", \"long\"), or null\n\
+         - \"description\": 1-2 sentences covering fit/style, visible condition, \
+           and any notable features (pattern, embellishments, etc.)\n\n\
+         Example: {{\"size\":\"M\",\"material\":\"chiffon\",\"length\":\"midi\",\"description\":\"Relaxed fit with a floral print and button-down front. Good condition with no visible flaws.\"}}\
+         ",
         title, category
     );
 
@@ -42,7 +56,7 @@ async fn generate_ai_description(api_key: &str, photo_url: &str, title: &str, ca
             {"inlineData": {"mimeType": mime, "data": b64}},
             {"text": prompt}
         ]}],
-        "generationConfig": {"maxOutputTokens": 150, "temperature": 0.4}
+        "generationConfig": {"maxOutputTokens": 200, "temperature": 0.3}
     });
 
     let url = format!(
@@ -55,10 +69,26 @@ async fn generate_ai_description(api_key: &str, photo_url: &str, title: &str, ca
         .send().await.ok()?
         .json().await.ok()?;
 
-    resp["candidates"][0]["content"]["parts"][0]["text"]
-        .as_str()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
+    let raw = resp["candidates"][0]["content"]["parts"][0]["text"]
+        .as_str()?
+        .trim()
+        .trim_start_matches("```json")
+        .trim_start_matches("```")
+        .trim_end_matches("```")
+        .trim();
+
+    let parsed: serde_json::Value = serde_json::from_str(raw).ok()?;
+
+    let description = parsed["description"].as_str()?.trim().to_string();
+    if description.is_empty() {
+        return None;
+    }
+
+    let size     = parsed["size"].as_str().map(|s| s.trim().to_string());
+    let material = parsed["material"].as_str().map(|s| s.trim().to_string());
+    let length   = parsed["length"].as_str().map(|s| s.trim().to_string());
+
+    Some(AiFields { description, size, material, length })
 }
 
 #[derive(Deserialize)]
@@ -78,6 +108,8 @@ fn row_to_product(r: &sqlx::postgres::PgRow) -> Product {
         price:        r.get("price"),
         category:     r.get::<Option<String>, _>("category").unwrap_or_default(),
         size:         r.get("size"),
+        material:     r.try_get("material").unwrap_or_default(),
+        length:       r.try_get("length").unwrap_or_default(),
         condition:    r.get::<Option<String>, _>("condition").unwrap_or_default(),
         photos:       r.try_get("photos").unwrap_or_default(),
         is_available: r.get("is_available"),
@@ -87,7 +119,7 @@ fn row_to_product(r: &sqlx::postgres::PgRow) -> Product {
 
 const PRODUCT_COLS: &str = r#"
     SELECT id, "vendorId" as vendor_id, title, description, price,
-           category::text as category, size,
+           category::text as category, size, material, length,
            condition::text as condition, photos, "isAvailable" as is_available,
            "createdAt" as created_at
     FROM "Product"
@@ -237,12 +269,22 @@ pub async fn create(
         let pool2     = pool.clone();
 
         tokio::spawn(async move {
-            if let Some(desc) = generate_ai_description(&api_key, &photo_url, &title, &category).await {
-                let _ = sqlx::query(r#"UPDATE "Product" SET description = $1 WHERE id = $2"#)
-                    .bind(&desc)
-                    .bind(&pid)
-                    .execute(pool2.as_ref())
-                    .await;
+            if let Some(fields) = generate_ai_fields(&api_key, &photo_url, &title, &category).await {
+                let _ = sqlx::query(
+                    r#"UPDATE "Product"
+                       SET description = $1,
+                           size        = COALESCE($2, size),
+                           material    = $3,
+                           length      = $4
+                       WHERE id = $5"#,
+                )
+                .bind(&fields.description)
+                .bind(&fields.size)
+                .bind(&fields.material)
+                .bind(&fields.length)
+                .bind(&pid)
+                .execute(pool2.as_ref())
+                .await;
             }
         });
     }

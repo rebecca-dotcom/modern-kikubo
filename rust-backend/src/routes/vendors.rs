@@ -167,13 +167,15 @@ pub async fn get_vendor(
 
     let vendor_id: String = vr.get("id");
 
-    // Active product listings with photos.
+    // All product listings with full attributes — available and sold out.
+    // isAvailable = false means the item is sold; frontend shows those sizes grayed out.
     let products = sqlx::query(
         r#"SELECT id, title, price, category::text as category,
-                  size, condition::text as condition, photos, "isAvailable" as is_available
+                  size, material, length, condition::text as condition,
+                  photos, "isAvailable" as is_available
            FROM "Product"
-           WHERE "vendorId" = $1 AND "isAvailable" = true
-           ORDER BY "createdAt" DESC"#,
+           WHERE "vendorId" = $1
+           ORDER BY "isAvailable" DESC, "createdAt" DESC"#,
     )
     .bind(&vendor_id)
     .fetch_all(pool.as_ref()).await?
@@ -181,13 +183,16 @@ pub async fn get_vendor(
     .map(|p| {
         let photos: Vec<String> = p.try_get("photos").unwrap_or_default();
         serde_json::json!({
-            "id":        p.get::<String, _>("id"),
-            "title":     p.get::<String, _>("title"),
-            "price":     p.get::<i32, _>("price"),
-            "category":  p.get::<Option<String>, _>("category").unwrap_or_default(),
-            "size":      p.get::<Option<String>, _>("size"),
-            "condition": p.get::<Option<String>, _>("condition").unwrap_or_default(),
-            "photos":    photos,
+            "id":          p.get::<String, _>("id"),
+            "title":       p.get::<String, _>("title"),
+            "price":       p.get::<i32, _>("price"),
+            "category":    p.get::<Option<String>, _>("category").unwrap_or_default(),
+            "size":        p.get::<Option<String>, _>("size"),
+            "material":    p.get::<Option<String>, _>("material"),
+            "length":      p.get::<Option<String>, _>("length"),
+            "condition":   p.get::<Option<String>, _>("condition").unwrap_or_default(),
+            "photos":      photos,
+            "isAvailable": p.get::<bool, _>("is_available"),
         })
     })
     .collect::<Vec<_>>();
