@@ -39,6 +39,9 @@ pub struct Settings {
     /// Gmail credentials for sending order notification emails.
     pub smtp_user: String,
     pub smtp_pass: String,
+
+    /// Google Gemini API key for AI product description generation (optional).
+    pub gemini_api_key: String,
 }
 
 impl Settings {
@@ -70,6 +73,7 @@ impl Settings {
             cloudinary_upload_preset: std::env::var("CLOUDINARY_UPLOAD_PRESET").unwrap_or_default(),
             smtp_user: std::env::var("GMAIL_USER").unwrap_or_default(),
             smtp_pass: std::env::var("GMAIL_APP_PASS").unwrap_or_default(),
+            gemini_api_key: std::env::var("GEMINI_API_KEY").unwrap_or_default(),
         })
     }
 }
