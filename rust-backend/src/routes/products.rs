@@ -75,7 +75,7 @@ async fn generate_ai_fields(api_key: &str, photo_url: &str, title: &str, categor
     });
 
     let url = format!(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={}",
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key={}",
         api_key
     );
 
@@ -475,7 +475,7 @@ pub async fn ai_test(
 
     let client = reqwest::Client::new();
     let url = format!(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={}",
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key={}",
         api_key
     );
     let body = serde_json::json!({
