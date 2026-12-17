@@ -33,5 +33,10 @@ pub async fn create_pool(database_url: &str) -> Result<PgPool, sqlx::Error> {
     .execute(&pool)
     .await?;
 
+    // Add view counter to Vendor table (idempotent — safe to run on every startup).
+    sqlx::query(r#"ALTER TABLE "Vendor" ADD COLUMN IF NOT EXISTS views INTEGER NOT NULL DEFAULT 0"#)
+        .execute(&pool)
+        .await?;
+
     Ok(pool)
 }

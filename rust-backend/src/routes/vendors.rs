@@ -144,29 +144,113 @@ pub async fn create_shop(
     Ok(HttpResponse::Created().json(serde_json::json!({ "success": true, "id": id })))
 }
 
-/// GET /api/vendors/:id — public profile for any vendor by id.
+/// GET /api/vendors/:id — public trust profile for any vendor.
+/// Increments the view counter, then returns shop info, active listings,
+/// review stats, completed order count and recent reviews in one response.
 pub async fn get_vendor(
     pool: web::Data<PgPool>,
     path: web::Path<String>,
 ) -> Result<HttpResponse, AppError> {
     let id = path.into_inner();
 
+    // Increment view counter atomically and return the updated row.
     let vr = sqlx::query(
-        r#"SELECT id, "userId" as user_id, "shopName" as shop_name,
-                  location, description, "isActive" as is_active
-           FROM "Vendor" WHERE id = $1"#,
+        r#"UPDATE "Vendor" SET views = views + 1
+           WHERE id = $1
+           RETURNING id, "userId" as user_id, "shopName" as shop_name,
+                     location, description, "isActive" as is_active, views"#,
     )
     .bind(&id)
     .fetch_optional(pool.as_ref())
     .await?
     .ok_or(AppError::NotFound)?;
 
+    let vendor_id: String = vr.get("id");
+
+    // Active product listings with photos.
+    let products = sqlx::query(
+        r#"SELECT id, title, price, category::text as category,
+                  size, condition::text as condition, photos, "isAvailable" as is_available
+           FROM "Product"
+           WHERE "vendorId" = $1 AND "isAvailable" = true
+           ORDER BY "createdAt" DESC"#,
+    )
+    .bind(&vendor_id)
+    .fetch_all(pool.as_ref()).await?
+    .into_iter()
+    .map(|p| {
+        let photos: Vec<String> = p.try_get("photos").unwrap_or_default();
+        serde_json::json!({
+            "id":        p.get::<String, _>("id"),
+            "title":     p.get::<String, _>("title"),
+            "price":     p.get::<i32, _>("price"),
+            "category":  p.get::<Option<String>, _>("category").unwrap_or_default(),
+            "size":      p.get::<Option<String>, _>("size"),
+            "condition": p.get::<Option<String>, _>("condition").unwrap_or_default(),
+            "photos":    photos,
+        })
+    })
+    .collect::<Vec<_>>();
+
+    // Review stats across all this vendor's products.
+    let stats_row = sqlx::query(
+        r#"SELECT COUNT(r.id)::bigint                        as review_count,
+                  COALESCE(AVG(r.rating)::float8, 0.0)       as avg_rating
+           FROM "Review" r
+           JOIN "Product" p ON p.id = r."productId"
+           WHERE p."vendorId" = $1"#,
+    )
+    .bind(&vendor_id)
+    .fetch_one(pool.as_ref()).await?;
+
+    let review_count: i64 = stats_row.get("review_count");
+    let avg_rating_raw: f64 = stats_row.get("avg_rating");
+    let avg_rating = (avg_rating_raw * 10.0).round() / 10.0;
+
+    // Completed (delivered) orders — a key trust signal.
+    let completed_orders = sqlx::query_scalar::<_, i64>(
+        r#"SELECT COUNT(*)::bigint FROM "Order"
+           WHERE "vendorId" = $1 AND status::text = 'DELIVERED'"#,
+    )
+    .bind(&vendor_id)
+    .fetch_one(pool.as_ref()).await?;
+
+    // Five most recent reviews with buyer first-name only (privacy).
+    let recent_reviews = sqlx::query(
+        r#"SELECT r.rating, r.comment, r."createdAt"::text as created_at,
+                  SPLIT_PART(u.name, ' ', 1) as buyer_first_name
+           FROM "Review" r
+           JOIN "Product" p ON p.id = r."productId"
+           JOIN "User"    u ON u.id = r."buyerId"
+           WHERE p."vendorId" = $1
+           ORDER BY r."createdAt" DESC
+           LIMIT 5"#,
+    )
+    .bind(&vendor_id)
+    .fetch_all(pool.as_ref()).await?
+    .into_iter()
+    .map(|r| serde_json::json!({
+        "rating":          r.get::<i32, _>("rating"),
+        "comment":         r.get::<Option<String>, _>("comment"),
+        "createdAt":       r.get::<String, _>("created_at"),
+        "buyerFirstName":  r.get::<String, _>("buyer_first_name"),
+    }))
+    .collect::<Vec<_>>();
+
     Ok(HttpResponse::Ok().json(serde_json::json!({
-        "id":          vr.get::<String, _>("id"),
-        "userId":      vr.get::<String, _>("user_id"),
+        "id":          vendor_id,
         "shopName":    vr.get::<String, _>("shop_name"),
         "location":    vr.get::<String, _>("location"),
         "description": vr.get::<Option<String>, _>("description"),
         "isActive":    vr.get::<bool, _>("is_active"),
+        "views":       vr.get::<i32, _>("views"),
+        "stats": {
+            "productCount":     products.len(),
+            "reviewCount":      review_count,
+            "avgRating":        avg_rating,
+            "completedOrders":  completed_orders,
+        },
+        "products":      products,
+        "recentReviews": recent_reviews,
     })))
 }
