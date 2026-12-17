@@ -11,16 +11,16 @@ use crate::{
     models::product::{CreateProductInput, UpdateProductInput, Product},
 };
 
-struct AiFields {
-    description: String,
-    size:        Option<String>,
-    material:    Option<String>,
-    length:      Option<String>,
+pub struct AiFields {
+    pub description: String,
+    pub size:        Option<String>,
+    pub material:    Option<String>,
+    pub length:      Option<String>,
 }
 
 /// Calls Gemini Flash Vision API to detect size, material, length, width and
 /// generate a product description. Returns None silently on any error.
-async fn generate_ai_fields(api_key: &str, photo_url: &str, title: &str, category: &str) -> Option<AiFields> {
+pub async fn generate_ai_fields(api_key: &str, photo_url: &str, title: &str, category: &str) -> Option<AiFields> {
     if api_key.is_empty() {
         return None;
     }
@@ -482,6 +482,77 @@ pub async fn delete(
     }
 
     Ok(HttpResponse::Ok().json(serde_json::json!({ "success": true })))
+}
+
+/// POST /api/products/ai-backfill — fills in AI description/size for all
+/// existing products that have photos but no description. Vendor-only.
+pub async fn ai_backfill(
+    pool: web::Data<PgPool>,
+    auth: AuthUser,
+    settings: web::Data<Settings>,
+) -> Result<HttpResponse, AppError> {
+    if auth.role != "VENDOR" && auth.role != "ADMIN" {
+        return Err(AppError::Forbidden);
+    }
+
+    // Find this vendor's products with photos but no description
+    let vendor_id: String = sqlx::query(r#"SELECT id FROM "Vendor" WHERE "userId" = $1"#)
+        .bind(&auth.id)
+        .fetch_optional(pool.as_ref())
+        .await?
+        .ok_or(AppError::Forbidden)?
+        .get("id");
+
+    let rows = sqlx::query(
+        r#"SELECT id, title, category::text as category, photos
+           FROM "Product"
+           WHERE "vendorId" = $1
+             AND (description IS NULL OR TRIM(description) = '')
+             AND array_length(photos, 1) > 0"#,
+    )
+    .bind(&vendor_id)
+    .fetch_all(pool.as_ref())
+    .await?;
+
+    let count = rows.len();
+    let api_key = settings.gemini_api_key.clone();
+    let pool2 = pool.clone();
+
+    tokio::spawn(async move {
+        for row in rows {
+            let pid: String = row.get("id");
+            let title: String = row.get("title");
+            let category: String = row.get::<Option<String>, _>("category").unwrap_or_default();
+            let photos: Vec<String> = row.try_get("photos").unwrap_or_default();
+            if photos.is_empty() { continue; }
+
+            if let Some(fields) = generate_ai_fields(&api_key, &photos[0], &title, &category).await {
+                let _ = sqlx::query(
+                    r#"UPDATE "Product"
+                       SET description = $1,
+                           size        = COALESCE(NULLIF(size,''), $2),
+                           material    = COALESCE(material, $3),
+                           length      = COALESCE(length, $4)
+                       WHERE id = $5"#,
+                )
+                .bind(&fields.description)
+                .bind(&fields.size)
+                .bind(&fields.material)
+                .bind(&fields.length)
+                .bind(&pid)
+                .execute(pool2.as_ref())
+                .await;
+                tracing::info!(pid, "AI backfill: updated product");
+            }
+            // Small pause between products to avoid hitting rate limits
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        }
+    });
+
+    Ok(HttpResponse::Ok().json(serde_json::json!({
+        "queued": count,
+        "message": format!("AI backfill started for {} products. Descriptions will appear within a minute.", count)
+    })))
 }
 
 /// GET /api/ai-test — public endpoint to verify the Gemini API key works.
