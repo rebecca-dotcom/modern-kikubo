@@ -9,9 +9,11 @@ use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use crate::{
+    config::Settings,
     errors::AppError,
     middleware::auth::AuthUser,
     models::vendor::CreateShopInput,
+    routes::products::generate_ai_fields,
 };
 
 /// GET /api/vendors/me
@@ -21,6 +23,7 @@ use crate::{
 pub async fn my_profile(
     pool: web::Data<PgPool>,
     auth: AuthUser,
+    settings: web::Data<Settings>,
 ) -> Result<HttpResponse, AppError> {
     if auth.role != "VENDOR" {
         return Err(AppError::Forbidden);
@@ -63,6 +66,58 @@ pub async fn my_profile(
         })
     })
     .collect::<Vec<_>>();
+
+    // Auto-fill AI descriptions for any listing that has photos but no description
+    {
+        let needs_ai: Vec<(String, String, String, String)> = sqlx::query(
+            r#"SELECT id, title, category::text as category, photos[1] as photo
+               FROM "Product"
+               WHERE "vendorId" = $1
+                 AND "isAvailable" = true
+                 AND (description IS NULL OR TRIM(description) = '')
+                 AND array_length(photos, 1) > 0"#,
+        )
+        .bind(&vendor_id)
+        .fetch_all(pool.as_ref())
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|r| {
+            let id:       String = r.get("id");
+            let title:    String = r.get("title");
+            let category: String = r.get::<Option<String>, _>("category").unwrap_or_default();
+            let photo:    Option<String> = r.try_get("photo").ok().flatten();
+            photo.map(|p| (id, title, category, p))
+        })
+        .collect();
+
+        if !needs_ai.is_empty() {
+            let api_key = settings.gemini_api_key.clone();
+            let pool2 = pool.clone();
+            tokio::spawn(async move {
+                for (pid, title, category, photo) in needs_ai {
+                    if let Some(fields) = generate_ai_fields(&api_key, &photo, &title, &category).await {
+                        let _ = sqlx::query(
+                            r#"UPDATE "Product"
+                               SET description = $1,
+                                   size        = COALESCE(NULLIF(size,''), $2),
+                                   material    = COALESCE(material, $3),
+                                   length      = COALESCE(length, $4)
+                               WHERE id = $5"#,
+                        )
+                        .bind(&fields.description)
+                        .bind(&fields.size)
+                        .bind(&fields.material)
+                        .bind(&fields.length)
+                        .bind(&pid)
+                        .execute(pool2.as_ref())
+                        .await;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                }
+            });
+        }
+    }
 
     let orders = sqlx::query(
         r#"SELECT id, status::text as status, "totalAmount" as total_amount
