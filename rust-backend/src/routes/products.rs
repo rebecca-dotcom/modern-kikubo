@@ -484,6 +484,49 @@ pub async fn delete(
     Ok(HttpResponse::Ok().json(serde_json::json!({ "success": true })))
 }
 
+/// GET /api/ai-vision-test — tests Gemini vision on a hardcoded photo URL.
+/// Returns raw Gemini response so we can see what it produces.
+pub async fn ai_vision_test(
+    settings: web::Data<Settings>,
+) -> HttpResponse {
+    let api_key = &settings.gemini_api_key;
+    if api_key.is_empty() {
+        return HttpResponse::Ok().json(serde_json::json!({"ok":false,"error":"no key"}));
+    }
+
+    let photo_url = "https://res.cloudinary.com/craft0tq/image/upload/c_scale,w_800/v1797506259/fzgmky0cwd7t4nxvuirv.jpg";
+
+    let client = reqwest::Client::new();
+    let img_bytes = match client.get(photo_url).send().await {
+        Ok(r) => match r.bytes().await {
+            Ok(b) => b,
+            Err(e) => return HttpResponse::Ok().json(serde_json::json!({"ok":false,"step":"read_bytes","error":format!("{e}")})),
+        },
+        Err(e) => return HttpResponse::Ok().json(serde_json::json!({"ok":false,"step":"download","error":format!("{e}")})),
+    };
+
+    let b64 = B64.encode(&img_bytes);
+    let url = format!(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key={}",
+        api_key
+    );
+    let body = serde_json::json!({
+        "contents": [{"parts": [
+            {"inlineData": {"mimeType": "image/jpeg", "data": b64}},
+            {"text": "Describe this clothing item in 1-2 sentences. Return ONLY valid JSON: {\"size\":\"M\",\"material\":\"cotton\",\"length\":\"midi\",\"description\":\"...\"}" }
+        ]}],
+        "generationConfig": {"maxOutputTokens": 200}
+    });
+
+    match client.post(&url).json(&body).send().await {
+        Err(e) => HttpResponse::Ok().json(serde_json::json!({"ok":false,"step":"gemini_post","error":format!("{e}")})),
+        Ok(r) => {
+            let raw_text = r.text().await.unwrap_or_default();
+            HttpResponse::Ok().json(serde_json::json!({"ok":true,"bytes":img_bytes.len(),"raw":raw_text}))
+        }
+    }
+}
+
 /// POST /api/products/ai-backfill — fills in AI description/size for all
 /// existing products that have photos but no description. Vendor-only.
 pub async fn ai_backfill(
