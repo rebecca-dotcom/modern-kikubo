@@ -27,7 +27,14 @@ async fn generate_ai_fields(api_key: &str, photo_url: &str, title: &str, categor
 
     let client = reqwest::Client::new();
 
-    let img_bytes = client.get(photo_url).send().await.ok()?.bytes().await.ok()?;
+    let img_resp = match client.get(photo_url).send().await {
+        Ok(r) => r,
+        Err(e) => { tracing::warn!(photo_url, error = %e, "AI: failed to download photo"); return None; }
+    };
+    let img_bytes = match img_resp.bytes().await {
+        Ok(b) => b,
+        Err(e) => { tracing::warn!(photo_url, error = %e, "AI: failed to read photo bytes"); return None; }
+    };
     let b64 = B64.encode(&img_bytes);
 
     let mime = if photo_url.contains(".png") { "image/png" }
@@ -64,20 +71,35 @@ async fn generate_ai_fields(api_key: &str, photo_url: &str, title: &str, categor
         api_key
     );
 
-    let resp: serde_json::Value = client.post(&url)
-        .json(&body)
-        .send().await.ok()?
-        .json().await.ok()?;
+    let http_resp = match client.post(&url).json(&body).send().await {
+        Ok(r) => r,
+        Err(e) => { tracing::warn!(error = %e, "AI: Gemini HTTP request failed"); return None; }
+    };
+    let resp: serde_json::Value = match http_resp.json().await {
+        Ok(v) => v,
+        Err(e) => { tracing::warn!(error = %e, "AI: Gemini response not valid JSON"); return None; }
+    };
 
-    let raw = resp["candidates"][0]["content"]["parts"][0]["text"]
-        .as_str()?
-        .trim()
+    // Log any error Gemini returned (bad key, quota exceeded, etc.)
+    if let Some(err) = resp.get("error") {
+        tracing::warn!(gemini_error = %err, "AI: Gemini API returned an error");
+        return None;
+    }
+
+    let raw = match resp["candidates"][0]["content"]["parts"][0]["text"].as_str() {
+        Some(s) => s,
+        None => { tracing::warn!(resp = %resp, "AI: unexpected Gemini response shape"); return None; }
+    };
+    let raw = raw.trim()
         .trim_start_matches("```json")
         .trim_start_matches("```")
         .trim_end_matches("```")
         .trim();
 
-    let parsed: serde_json::Value = serde_json::from_str(raw).ok()?;
+    let parsed: serde_json::Value = match serde_json::from_str(raw) {
+        Ok(v) => v,
+        Err(e) => { tracing::warn!(raw, error = %e, "AI: Gemini JSON parse failed"); return None; }
+    };
 
     let description = parsed["description"].as_str()?.trim().to_string();
     if description.is_empty() {
