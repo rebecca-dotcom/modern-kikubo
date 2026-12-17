@@ -27,14 +27,22 @@ async fn generate_ai_fields(api_key: &str, photo_url: &str, title: &str, categor
 
     let client = reqwest::Client::new();
 
-    let img_resp = match client.get(photo_url).send().await {
+    // If Cloudinary URL, request an 800px-wide thumbnail to save bandwidth and memory
+    let fetch_url = if photo_url.contains("res.cloudinary.com") && photo_url.contains("/upload/") {
+        photo_url.replacen("/upload/", "/upload/c_scale,w_800/", 1)
+    } else {
+        photo_url.to_string()
+    };
+
+    let img_resp = match client.get(&fetch_url).send().await {
         Ok(r) => r,
-        Err(e) => { tracing::warn!(photo_url, error = %e, "AI: failed to download photo"); return None; }
+        Err(e) => { tracing::warn!(fetch_url, error = %e, "AI: failed to download photo"); return None; }
     };
     let img_bytes = match img_resp.bytes().await {
         Ok(b) => b,
-        Err(e) => { tracing::warn!(photo_url, error = %e, "AI: failed to read photo bytes"); return None; }
+        Err(e) => { tracing::warn!(fetch_url, error = %e, "AI: failed to read photo bytes"); return None; }
     };
+    tracing::info!(bytes = img_bytes.len(), "AI: photo downloaded");
     let b64 = B64.encode(&img_bytes);
 
     let mime = if photo_url.contains(".png") { "image/png" }
