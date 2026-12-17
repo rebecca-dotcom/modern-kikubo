@@ -1,13 +1,65 @@
 use actix_web::{web, HttpResponse};
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use serde::Deserialize;
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use crate::{
+    config::Settings,
     errors::AppError,
     middleware::auth::AuthUser,
     models::product::{CreateProductInput, UpdateProductInput, Product},
 };
+
+/// Calls Gemini Flash Vision API to generate a fashion product description.
+/// Returns None silently on any error so product creation is never blocked.
+async fn generate_ai_description(api_key: &str, photo_url: &str, title: &str, category: &str) -> Option<String> {
+    if api_key.is_empty() {
+        return None;
+    }
+
+    let client = reqwest::Client::new();
+
+    // Download the photo and base64-encode it.
+    let img_bytes = client.get(photo_url).send().await.ok()?.bytes().await.ok()?;
+    let b64 = B64.encode(&img_bytes);
+
+    let mime = if photo_url.contains(".png") { "image/png" }
+               else if photo_url.contains(".webp") { "image/webp" }
+               else { "image/jpeg" };
+
+    let prompt = format!(
+        "You are describing a second-hand clothing item on Modern Kikubo, a Kampala street-market \
+         app. The item is titled '{}' in the {} category. Looking at this photo write a 2-3 sentence \
+         product description covering: apparent fabric or material, style and fit, visible condition, \
+         and any notable features (pattern, embellishments, etc.). Be concise and honest. \
+         Do not start with 'This item' or 'This product'.",
+        title, category
+    );
+
+    let body = serde_json::json!({
+        "contents": [{"parts": [
+            {"inlineData": {"mimeType": mime, "data": b64}},
+            {"text": prompt}
+        ]}],
+        "generationConfig": {"maxOutputTokens": 150, "temperature": 0.4}
+    });
+
+    let url = format!(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={}",
+        api_key
+    );
+
+    let resp: serde_json::Value = client.post(&url)
+        .json(&body)
+        .send().await.ok()?
+        .json().await.ok()?;
+
+    resp["candidates"][0]["content"]["parts"][0]["text"]
+        .as_str()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
 
 #[derive(Deserialize)]
 pub struct ProductQuery {
@@ -135,9 +187,10 @@ pub async fn get_one(
     tag = "Products"
 )]
 pub async fn create(
-    pool: web::Data<PgPool>,
-    auth: AuthUser,
-    body: web::Json<CreateProductInput>,
+    pool:     web::Data<PgPool>,
+    settings: web::Data<Settings>,
+    auth:     AuthUser,
+    body:     web::Json<CreateProductInput>,
 ) -> Result<HttpResponse, AppError> {
     if auth.role != "VENDOR" {
         return Err(AppError::Forbidden);
@@ -170,6 +223,29 @@ pub async fn create(
     .bind(&body.photos)
     .execute(pool.as_ref())
     .await?;
+
+    // If the vendor provided no description and uploaded at least one photo,
+    // fire-and-forget a Gemini Vision call that updates the row in the background.
+    // The vendor gets an instant 201 response; the description appears seconds later.
+    let needs_ai = body.description.as_deref().map_or(true, |d| d.trim().is_empty());
+    if needs_ai && !body.photos.is_empty() {
+        let api_key   = settings.gemini_api_key.clone();
+        let photo_url = body.photos[0].clone();
+        let title     = body.title.clone();
+        let category  = body.category.clone();
+        let pid       = id.clone();
+        let pool2     = pool.clone();
+
+        tokio::spawn(async move {
+            if let Some(desc) = generate_ai_description(&api_key, &photo_url, &title, &category).await {
+                let _ = sqlx::query(r#"UPDATE "Product" SET description = $1 WHERE id = $2"#)
+                    .bind(&desc)
+                    .bind(&pid)
+                    .execute(pool2.as_ref())
+                    .await;
+            }
+        });
+    }
 
     let sql = format!("{} WHERE id = $1", PRODUCT_COLS);
     let r = sqlx::query(&sql)
