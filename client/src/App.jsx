@@ -21,6 +21,7 @@ export default function App() {
           <Route path="/"                   element={<Home />} />
           <Route path="/category/:category" element={<Category />} />
           <Route path="/product/:id"        element={<ProductDetail />} />
+          <Route path="/products/:id"       element={<ProductDetail />} />
           <Route path="/login"              element={<Login />} />
           <Route path="/register"           element={<Register />} />
           <Route path="/vendor"             element={<VendorDashboard />} />
