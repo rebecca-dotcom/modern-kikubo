@@ -401,7 +401,7 @@ export default function VendorDashboard() {
               <input required type="number" min="1000" placeholder="e.g. 25000" value={product.price} onChange={e => setProduct({...product, price: e.target.value})} />
             </label>
             <label>Size
-              <input required placeholder="e.g. M, L, 32, 10" value={product.size} onChange={e => setProduct({...product, size: e.target.value})} />
+              <input placeholder="AI will detect — or type e.g. M, L, 32" value={product.size} onChange={e => setProduct({...product, size: e.target.value})} />
             </label>
           </div>
           <div className="form-row">
