@@ -112,11 +112,5 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
             .route("/{id}/assign",    web::patch().to(delivery::assign_boda)))
 
         // WebSocket — real-time order status notifications (Session 12)
-        .route("/ws", web::get().to(ws::ws_handler))
-
-        // AI key diagnostic — public, returns Gemini status
-        .route("/api/ai-test", web::get().to(products::ai_test))
-
-        // AI vision diagnostic — tests image analysis on a real product photo
-        .route("/api/ai-vision-test", web::get().to(products::ai_vision_test));
+        .route("/ws", web::get().to(ws::ws_handler));
 }
