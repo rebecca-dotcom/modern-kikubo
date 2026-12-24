@@ -2,6 +2,8 @@
 
 **A multi-vendor second-hand clothes marketplace built for Uganda.**
 
+**Live app:** [modern-kikubo.vercel.app](https://modern-kikubo.vercel.app)
+
 Modern Kikubo connects buyers, vendors, and boda riders in a single platform. Vendors list second-hand clothes from physical markets like Owino; buyers browse and pay via Mobile Money (MTN MoMo / Airtel Money); boda riders handle last-mile delivery.
 
 ---
@@ -241,6 +243,12 @@ uvicorn main:app --reload --port 8080
 # Admin panel at http://localhost:8080
 ```
 
+### 6. Run the Python integration tests (optional)
+With the API running against a local database:
+```bash
+python -m unittest discover -s tests -v
+```
+
 ---
 
 ## API Endpoints
@@ -309,9 +317,9 @@ Deployed to Vercel. `VITE_API_URL` and `VITE_ADMIN_URL` set as Vercel environmen
 - [x] Product ratings and reviews after delivery
 - [x] Subscription renewal reminder emails
 - [x] Mobile responsiveness polish
-- [ ] Rust + Python integration tests
-- [ ] GitHub Actions CI/CD pipeline
-- [ ] Push notifications
+- [x] Rust integration tests
+- [x] Python integration tests
+- [x] GitHub Actions CI/CD pipeline
 
 ---
 
