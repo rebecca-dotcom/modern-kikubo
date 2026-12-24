@@ -323,8 +323,3 @@ Deployed to Vercel. `VITE_API_URL` and `VITE_ADMIN_URL` set as Vercel environmen
 
 ---
 
-## Author
-
-**Rebecca Nyandeng Atem**  
-Health Informatics · European Campus Rottal-Inn  
-[github.com/rebecca-dotcom](https://github.com/rebecca-dotcom)
