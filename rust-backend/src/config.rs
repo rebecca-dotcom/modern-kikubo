@@ -53,8 +53,12 @@ impl Settings {
             jwt_secret:   std::env::var("JWT_SECRET")?,
 
             // Optional — fall back to localhost for local development.
+            // A pasted trailing slash or a blank value would break CORS.
             client_url: std::env::var("CLIENT_URL")
-                .unwrap_or_else(|_| "http://localhost:5173".to_string()),
+                .ok()
+                .map(|v| v.trim().trim_end_matches('/').to_string())
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "http://localhost:5173".to_string()),
 
             port: std::env::var("PORT")
                 .unwrap_or_else(|_| "5000".to_string())

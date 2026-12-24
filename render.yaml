@@ -1,48 +1,53 @@
 services:
   - type: web
-    name: modern-kikubo-admin
-    runtime: python
-    rootDir: admin-py
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
-    envVars:
-      - key: RUST_API_URL
-        value: https://modern-kikubo.onrender.com/api
-      - key: SESSION_SECRET
-        sync: false
-
-  - type: web
     name: modern-kikubo-api
     runtime: docker
+    plan: free
     dockerfilePath: rust-backend/Dockerfile
     dockerContext: rust-backend
+    healthCheckPath: /api/health
     envVars:
       - key: DATABASE_URL
         fromDatabase:
           name: modern-kikubo-db
           property: connectionString
       - key: JWT_SECRET
-        sync: false
-      - key: CLIENT_URL
-        sync: false
+        generateValue: true
       - key: PORT
         value: 5000
       - key: LOG_LEVEL
         value: info
-      - key: CLOUDINARY_CLOUD_NAME
+      # Your first admin account (password: at least 8 characters)
+      - key: ADMIN_EMAIL
         sync: false
-      - key: CLOUDINARY_API_KEY
+      - key: ADMIN_PASSWORD
         sync: false
-      - key: CLOUDINARY_API_SECRET
+      # Address of the frontend, set after Vercel has deployed it
+      - key: CLIENT_URL
         sync: false
-      - key: CLOUDINARY_UPLOAD_PRESET
-        sync: false
+      # Optional: leave empty to skip payments or AI descriptions
       - key: PESAPAL_CONSUMER_KEY
         sync: false
       - key: PESAPAL_CONSUMER_SECRET
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+
+  - type: web
+    name: modern-kikubo-admin
+    runtime: python
+    plan: free
+    rootDir: admin-py
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      # Address of the API above, for example https://your-api.onrender.com
+      - key: RUST_API_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
 
 databases:
   - name: modern-kikubo-db

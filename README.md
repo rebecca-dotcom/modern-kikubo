@@ -6,6 +6,57 @@ Modern Kikubo connects buyers, vendors, and boda riders in a single platform. Ve
 
 ---
 
+## One-click deploy
+
+Two buttons: the first puts the API, admin panel and database on Render, the second puts the website on Vercel. You need a free GitHub, [Render](https://render.com) and [Vercel](https://vercel.com) account. Allow about 30 minutes, mostly waiting.
+
+### Step 1: Backend on Render
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/rebecca-dotcom/modern-kikubo)
+
+Render asks for these values. The two security keys are generated for you.
+
+| Field | What to type |
+|---|---|
+| `ADMIN_EMAIL` | The email you want for the admin login |
+| `ADMIN_PASSWORD` | A new password, at least 8 characters |
+| `CLIENT_URL` | `http://localhost` for now (changed in step 4) |
+| `RUST_API_URL` | `http://localhost` for now (changed in step 2) |
+| `GEMINI_API_KEY`, `PESAPAL_CONSUMER_KEY`, `PESAPAL_CONSUMER_SECRET` | Optional. Leave empty to skip AI descriptions and payments |
+
+Click **Apply** and wait until both services say **Live**. The first API build takes about 15 minutes.
+
+### Step 2: Connect the admin panel
+
+1. Open `modern-kikubo-api` on Render and copy its address (`https://….onrender.com`).
+2. Open `modern-kikubo-admin` → **Environment**, set `RUST_API_URL` to that address and save.
+
+### Step 3: Website on Vercel
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Frebecca-dotcom%2Fmodern-kikubo&root-directory=client&project-name=modern-kikubo&repository-name=modern-kikubo&env=VITE_API_URL,VITE_ADMIN_URL&envDescription=VITE_API_URL%20is%20your%20Render%20API%20address%20ending%20in%20%2Fapi.%20VITE_ADMIN_URL%20is%20your%20Render%20admin%20address.)
+
+| Field | What to type |
+|---|---|
+| `VITE_API_URL` | The API address **with `/api` at the end** |
+| `VITE_ADMIN_URL` | The `modern-kikubo-admin` address |
+
+### Step 4: Allow the website to use the API
+
+On Render, open `modern-kikubo-api` → **Environment**, set `CLIENT_URL` to your Vercel address (for example `https://modern-kikubo.vercel.app`) and save.
+
+### Check that it works
+
+Register on the website as a seller, create a shop and add a listing. Then log in to the admin panel with `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
+
+### Good to know (free plans)
+
+- Services sleep after 15 minutes without visitors. The first visit afterwards takes about a minute.
+- A Render workspace can hold only **one** free database. If you already have one, the deploy cannot create another.
+- A free Render database expires 30 days after creation and is deleted 14 days later unless upgraded.
+- Uploaded photos go to the project's Cloudinary account.
+
+---
+
 ## Wireframes
 
 Interactive low-fidelity wireframes covering all five key screens:
@@ -139,7 +190,7 @@ Review       — orderId, buyerId, productId, rating (1-5), comment, createdAt
 ## Getting Started
 
 ### Prerequisites
-- [Rust](https://rustup.rs/) 1.78+
+- [Rust](https://rustup.rs/) 1.90+
 - PostgreSQL 15
 - Python 3.11+ (for the admin panel)
 - A [Cloudinary](https://cloudinary.com) account (free tier works)
@@ -157,13 +208,13 @@ Create `rust-backend/.env` with:
 DATABASE_URL=postgresql://user:pass@localhost/kikubo
 JWT_SECRET=your_secret
 CLIENT_URL=http://localhost:5173
-CLOUDINARY_CLOUD_NAME=...
-CLOUDINARY_API_KEY=...
-CLOUDINARY_API_SECRET=...
+ADMIN_EMAIL=you@example.com
+ADMIN_PASSWORD=at_least_8_characters
+GEMINI_API_KEY=...
 PESAPAL_CONSUMER_KEY=...
 PESAPAL_CONSUMER_SECRET=...
 GMAIL_USER=...
-GMAIL_APP_PASSWORD=...
+GMAIL_APP_PASS=...
 ```
 
 ### 3. Run the Rust backend
@@ -186,8 +237,8 @@ npm run dev
 ```bash
 cd admin-py
 pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
-# Admin panel at http://localhost:8000
+uvicorn main:app --reload --port 8080
+# Admin panel at http://localhost:8080
 ```
 
 ---

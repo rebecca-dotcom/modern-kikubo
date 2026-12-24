@@ -1,3 +1,5 @@
+# Admin panel (Python, FastAPI). It has no database of its own: it calls the Rust API.
+
 import asyncio
 import csv
 import io
@@ -18,7 +20,9 @@ load_dotenv()
 log = logging.getLogger("kikubo")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s  %(name)s  %(message)s")
 
-RUST_API    = os.getenv("RUST_API_URL", "http://localhost:5000/api")
+RUST_API    = (os.getenv("RUST_API_URL", "").strip() or "http://localhost:5000").rstrip("/")
+if not RUST_API.endswith("/api"):
+    RUST_API += "/api"
 SESSION_KEY = os.getenv("SESSION_SECRET", "")
 PORT        = int(os.getenv("PORT", 8080))
 
@@ -98,6 +102,7 @@ def hdrs(request: Request) -> dict:
 def login_redirect():
     return RedirectResponse("/login", status_code=302)
 
+# Secret per-session value that blocks forged form posts.
 def _csrf_token(request: Request) -> str:
     """Return (and lazily create) a per-session CSRF token."""
     if "csrf_token" not in request.session:
@@ -145,6 +150,7 @@ def bar_data(values: list, labels: list, colors: list | None = None) -> list[dic
 
 PAGE_SIZE = 50
 
+# Splits long tables into pages.
 def paginate(items: list, page: int) -> dict:
     page  = max(1, page)
     total = len(items)

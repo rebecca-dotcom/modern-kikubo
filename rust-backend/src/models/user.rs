@@ -57,6 +57,10 @@ impl RegisterInput {
         if !phone.is_empty() && (phone.len() < 7 || phone.len() > 20) {
             return Err("Phone must be 7–20 characters".to_string());
         }
+        // Admin and rider accounts are never self-service.
+        if !matches!(self.role.as_deref(), None | Some("BUYER") | Some("VENDOR")) {
+            return Err("Role must be BUYER or VENDOR".to_string());
+        }
         Ok(())
     }
 }

@@ -9,27 +9,27 @@
 #   This is the image deployed to Render.
 
 # ── Stage 1: Compile ─────────────────────────────────────────────────────────
-FROM rust:1.78-slim AS builder
+FROM rust:1.90-slim-bookworm AS builder
 
 WORKDIR /build
 
 # Install build dependencies for sqlx (OpenSSL) and reqwest.
 RUN apt-get update && apt-get install -y \
-    pkg-config libssl-dev \
+    pkg-config libssl-dev curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy manifests first to cache the dependency download layer.
 # Docker rebuilds from here only when Cargo.toml or Cargo.lock changes.
-COPY Cargo.toml ./
+COPY Cargo.toml Cargo.lock ./
 
-# Create a dummy main.rs so cargo can resolve dependencies without the real source.
-RUN mkdir src && echo "fn main() {}" > src/main.rs
-RUN cargo build --release --locked 2>/dev/null || true
+# Create dummy sources so dependencies compile without the real code.
+RUN mkdir src && echo "fn main() {}" > src/main.rs && touch src/lib.rs
+RUN cargo build --release --locked
 
 # Now copy the real source and build the final binary.
 COPY src ./src
 # Touch main.rs to ensure cargo rebuilds the binary.
-RUN touch src/main.rs && cargo build --release --locked
+RUN touch src/main.rs src/lib.rs && cargo build --release --locked
 
 # ── Stage 2: Runtime image ───────────────────────────────────────────────────
 FROM debian:bookworm-slim AS runtime

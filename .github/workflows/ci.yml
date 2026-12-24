@@ -35,6 +35,13 @@ jobs:
       - name: Check
         run: cargo check
 
+  docker:
+    name: Docker image (what one-click deploy builds)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f rust-backend/Dockerfile rust-backend
+
   frontend:
     name: Frontend — install & build
     runs-on: ubuntu-latest
