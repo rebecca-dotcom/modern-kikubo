@@ -1,3 +1,5 @@
+// The boda rider's delivery list.
+
 import { useEffect, useState } from 'react';
 import api from '../api';
 import DashboardLayout from '../components/DashboardLayout';
@@ -9,12 +11,14 @@ export default function BodaDashboard() {
   const [orders, setOrders] = useState(null);
   const [updating, setUpdating] = useState(null);
 
+  // Fetch the rider's deliveries.
   function load() {
     api.get('/delivery/orders').then(r => setOrders(r.data)).catch(() => setOrders([]));
   }
 
   useEffect(() => { load(); }, []);
 
+  // Rider has collected the parcel.
   async function markPickedUp(orderId) {
     setUpdating(orderId);
     try {
@@ -23,6 +27,7 @@ export default function BodaDashboard() {
     } finally { setUpdating(null); }
   }
 
+  // Rider has handed it to the buyer.
   async function markDelivered(orderId) {
     setUpdating(orderId);
     try {

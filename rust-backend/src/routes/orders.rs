@@ -1,3 +1,5 @@
+// routes/orders.rs — viewing and updating orders.
+
 use actix_web::{web, HttpResponse};
 use sqlx::{PgPool, Row};
 use tokio::sync::broadcast;
@@ -5,7 +7,7 @@ use tokio::sync::broadcast;
 use crate::{
     errors::AppError,
     middleware::auth::AuthUser,
-    models::order::{Order, UpdateOrderStatus},
+    models::order::{Order, OrderLine, OrderProduct, UpdateOrderStatus},
 };
 
 fn row_to_order(r: &sqlx::postgres::PgRow) -> Order {
@@ -20,7 +22,34 @@ fn row_to_order(r: &sqlx::postgres::PgRow) -> Order {
         delivery_address: r.get("delivery_address"),
         created_at:       r.get("created_at"),
         updated_at:       r.get("updated_at"),
+        items:            Vec::new(),
     }
+}
+
+/// Adds each order's items.
+async fn add_items(pool: &PgPool, orders: &mut [Order]) -> Result<(), sqlx::Error> {
+    let ids: Vec<String> = orders.iter().map(|o| o.id.clone()).collect();
+    let rows = sqlx::query(
+        r#"SELECT i.id, i."orderId", i."productId", i.quantity, i.price, p.title
+           FROM "OrderItem" i JOIN "Product" p ON p.id = i."productId"
+           WHERE i."orderId" = ANY($1)"#,
+    )
+    .bind(&ids)
+    .fetch_all(pool)
+    .await?;
+    for o in orders {
+        o.items = rows.iter()
+            .filter(|r| r.get::<String, _>("orderId") == o.id)
+            .map(|r| OrderLine {
+                id:         r.get("id"),
+                product_id: r.get("productId"),
+                quantity:   r.get("quantity"),
+                price:      r.get("price"),
+                product:    OrderProduct { title: r.get("title") },
+            })
+            .collect();
+    }
+    Ok(())
 }
 
 const ORDER_COLS: &str = r#"
@@ -46,11 +75,12 @@ const ORDER_COLS: &str = r#"
     security(("BearerAuth" = [])),
     tag = "Orders"
 )]
+// Each role sees only the orders it should.
 pub async fn list(
     pool: web::Data<PgPool>,
     auth: AuthUser,
 ) -> Result<HttpResponse, AppError> {
-    let orders: Vec<Order> = match auth.role.as_str() {
+    let mut orders: Vec<Order> = match auth.role.as_str() {
         "ADMIN" => {
             let sql = format!("{} ORDER BY \"createdAt\" DESC", ORDER_COLS);
             sqlx::query(&sql)
@@ -80,6 +110,7 @@ pub async fn list(
                 .iter().map(row_to_order).collect()
         }
     };
+    add_items(pool.as_ref(), &mut orders).await?;
 
     Ok(HttpResponse::Ok().json(orders))
 }
@@ -96,6 +127,7 @@ pub async fn list(
     security(("BearerAuth" = [])),
     tag = "Orders"
 )]
+// Moves an order along; buyers may only cancel.
 pub async fn update_status(
     pool:      web::Data<PgPool>,
     broadcast: web::Data<broadcast::Sender<String>>,

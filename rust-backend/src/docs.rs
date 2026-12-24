@@ -1,3 +1,5 @@
+// docs.rs — builds the interactive API documentation (Swagger).
+
 use utoipa::{
     openapi::security::{Http, HttpAuthScheme, SecurityScheme},
     Modify, OpenApi,
@@ -5,7 +7,7 @@ use utoipa::{
 
 use crate::{
     models::{
-        order::{Order, UpdateOrderStatus},
+        order::{Order, OrderLine, OrderProduct, UpdateOrderStatus},
         product::{CreateProductInput, Product, UpdateProductInput},
         user::{AuthResponse, LoginInput, RegisterInput, UserPublic},
     },
@@ -40,7 +42,7 @@ use crate::{
         schemas(
             RegisterInput, LoginInput, AuthResponse, UserPublic,
             Product, CreateProductInput, UpdateProductInput,
-            Order, UpdateOrderStatus,
+            Order, OrderLine, OrderProduct, UpdateOrderStatus,
         )
     ),
     tags(

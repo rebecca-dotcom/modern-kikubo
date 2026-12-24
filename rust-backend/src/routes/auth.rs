@@ -1,3 +1,5 @@
+// routes/auth.rs — sign-up, login and current user.
+
 use actix_web::{web, HttpResponse};
 use bcrypt::{hash, verify, DEFAULT_COST};
 use sqlx::{PgPool, Row};
@@ -19,6 +21,7 @@ use crate::{
     ),
     tag = "Auth"
 )]
+// Passwords are stored only as bcrypt hashes.
 pub async fn register(
     pool:     web::Data<PgPool>,
     settings: web::Data<Settings>,
@@ -75,6 +78,7 @@ pub async fn register(
     ),
     tag = "Auth"
 )]
+// Returns a signed token (JWT) that proves who the user is.
 pub async fn login(
     pool:     web::Data<PgPool>,
     settings: web::Data<Settings>,
@@ -121,6 +125,7 @@ pub async fn login(
     security(("BearerAuth" = [])),
     tag = "Auth"
 )]
+// Returns the user the token belongs to.
 pub async fn me(
     pool: web::Data<PgPool>,
     auth: AuthUser,

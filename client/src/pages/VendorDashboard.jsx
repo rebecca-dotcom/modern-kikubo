@@ -1,3 +1,5 @@
+// The seller's dashboard: shop, listings, orders and subscription.
+
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../api';
@@ -21,6 +23,7 @@ const STATUS_PILL = {
   CANCELLED: 'pill-cancelled',
 };
 
+// Form for paying the seller subscription.
 function SubscribeModal({ onClose, onSuccess }) {
   const [plan, setPlan]       = useState('MONTHLY');
   const [provider, setProvider] = useState('MTN');
@@ -123,6 +126,7 @@ export default function VendorDashboard() {
     if (searchParams.get('tab') === 'subscription') setShowSubscribe(true);
   }, [searchParams]);
 
+  // Fetch the shop, its listings and orders.
   function load() {
     api.get('/vendors/me')
       .then((r) => setData(r.data))
@@ -131,6 +135,7 @@ export default function VendorDashboard() {
 
   useEffect(() => { load(); }, []);
 
+  // First step for a new seller.
   async function createShop(e) {
     e.preventDefault();
     setSaving(true); setErr('');
@@ -149,6 +154,7 @@ export default function VendorDashboard() {
     setPhotoPreview(URL.createObjectURL(file));
   }
 
+  // Remove a listing.
   async function deleteListing(id) {
     if (!window.confirm('Delete this listing?')) return;
     setDeletingId(id);
@@ -160,6 +166,7 @@ export default function VendorDashboard() {
     } finally { setDeletingId(null); }
   }
 
+  // Save changes to a listing.
   async function saveEdit(e) {
     e.preventDefault();
     setEditSaving(true); setEditErr('');
@@ -185,6 +192,7 @@ export default function VendorDashboard() {
     } finally { setEditSaving(false); }
   }
 
+  // Photos are stored on Cloudinary; we keep only the link.
   async function uploadToCloudinary(file) {
     const form = new FormData();
     form.append('file', file);
@@ -198,6 +206,7 @@ export default function VendorDashboard() {
     return data.secure_url;
   }
 
+  // Upload photos, then create the listing. The API fills in details with AI.
   async function addListing(e) {
     e.preventDefault();
     setAddSaving(true); setAddErr('');

@@ -1,3 +1,5 @@
+// email.rs — emails sent to buyers and sellers through Gmail.
+
 use lettre::{
     message::header::ContentType,
     transport::smtp::authentication::Credentials,
@@ -6,6 +8,7 @@ use lettre::{
 
 use crate::config::Settings;
 
+// To the buyer when an order is placed.
 pub async fn send_order_confirmation(
     settings: &Settings,
     to_email: &str,
@@ -66,6 +69,7 @@ pub async fn send_order_confirmation(
     let _ = mailer.send(email).await;
 }
 
+// To the buyer when payment succeeds.
 pub async fn send_payment_confirmed(
     settings: &Settings,
     to_email: &str,
@@ -110,6 +114,7 @@ pub async fn send_payment_confirmed(
     let _ = mailer.send(email).await;
 }
 
+// To the seller about a new order.
 pub async fn send_vendor_new_order(
     settings: &Settings,
     vendor_email: &str,
@@ -173,6 +178,7 @@ pub async fn send_vendor_new_order(
     let _ = mailer.send(email).await;
 }
 
+// To a seller whose subscription needs renewing.
 pub async fn send_subscription_reminder(
     settings: &Settings,
     to_email: &str,

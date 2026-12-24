@@ -1,3 +1,5 @@
+// routes/admin.rs — endpoints used by the admin panel (admins only).
+
 use actix_web::{web, HttpResponse};
 use bcrypt::{hash, DEFAULT_COST};
 use serde::Deserialize;
@@ -39,6 +41,7 @@ pub struct RegisterBodaBody {
     security(("BearerAuth" = [])),
     tag = "Admin"
 )]
+// Totals for the overview page.
 pub async fn stats(
     pool: web::Data<PgPool>,
     auth: AuthUser,
@@ -232,6 +235,7 @@ pub async fn list_vendors(
 }
 
 // ── 4. Toggle vendor active/inactive ────────────────────────────────────────
+// Activate or deactivate a shop.
 pub async fn toggle_vendor(
     pool: web::Data<PgPool>,
     auth: AuthUser,
@@ -611,6 +615,7 @@ pub async fn toggle_product(
 }
 
 // ── 12. Register new boda rider (admin only) ─────────────────────────────────
+// Only an admin can create rider accounts.
 pub async fn register_boda(
     pool: web::Data<PgPool>,
     auth: AuthUser,

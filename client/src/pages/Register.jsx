@@ -1,3 +1,5 @@
+// Sign-up page for buyers and sellers.
+
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../api';
@@ -12,6 +14,7 @@ export default function Register() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // Create the account on the API and log in.
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(''); setLoading(true);

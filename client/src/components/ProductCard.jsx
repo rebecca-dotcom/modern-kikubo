@@ -1,3 +1,5 @@
+// One item tile, reused on the listing pages.
+
 import { Link } from 'react-router-dom';
 import './ProductCard.css';
 

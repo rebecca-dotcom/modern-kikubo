@@ -1,3 +1,5 @@
+// Login page.
+
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -10,6 +12,7 @@ export default function Login() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // Log in, then send the user to the right dashboard.
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(''); setLoading(true);

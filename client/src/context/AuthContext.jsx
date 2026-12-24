@@ -1,3 +1,5 @@
+// Keeps track of the logged-in user for the whole website.
+
 import { createContext, useContext, useState, useEffect } from 'react';
 import api from '../api';
 
@@ -7,6 +9,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  // On page load, restore the session if a token was saved earlier.
   useEffect(() => {
     const token = localStorage.getItem('token');
     if (token) {
@@ -19,6 +22,7 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  // Log in and remember the token in the browser.
   const login = async (email, password) => {
     const { data } = await api.post('/auth/login', { email, password });
     localStorage.setItem('token', data.token);
@@ -26,6 +30,7 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
+  // Forget the token and the user.
   const logout = () => {
     localStorage.removeItem('token');
     setUser(null);

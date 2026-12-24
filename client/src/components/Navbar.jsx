@@ -1,3 +1,5 @@
+// Top navigation bar; its links depend on who is logged in.
+
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import './Navbar.css';
@@ -14,6 +16,7 @@ export default function Navbar() {
 
   const handleLogout = () => { logout(); navigate('/'); };
 
+  // Each role has its own dashboard.
   const dashboardLink = () => {
     if (user?.role === 'VENDOR') return '/vendor';
     if (user?.role === 'BODA')   return '/boda';

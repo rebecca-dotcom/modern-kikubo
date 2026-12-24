@@ -1,3 +1,5 @@
+// Lists the items of one category.
+
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import api from '../api';
@@ -15,6 +17,7 @@ export default function Category() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
 
+  // Keep the page in step with the web address.
   useEffect(() => {
     setSearch(urlParams.get('search') || '');
     setPage(1);

@@ -1,3 +1,5 @@
+// routes/subscriptions.rs — seller subscription plans.
+
 use actix_web::{web, HttpResponse};
 use chrono::Utc;
 use sqlx::{PgPool, Row};
@@ -9,6 +11,7 @@ use crate::{
     models::vendor::SubscriptionPayInput,
 };
 
+// Plan name, price in UGX, and length in days.
 const PLANS: &[(&str, i32, i64)] = &[
     ("MONTHLY",   15_000,  30),
     ("QUARTERLY", 145_000,  90),
@@ -21,6 +24,7 @@ fn find_plan(key: &str) -> Option<(i32, i64)> {
         .map(|(_, amount, days)| (*amount, *days))
 }
 
+// Records the payment and activates the shop.
 pub async fn pay(
     pool: web::Data<PgPool>,
     auth: AuthUser,

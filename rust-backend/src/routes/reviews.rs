@@ -1,3 +1,5 @@
+// routes/reviews.rs — product reviews from buyers.
+
 use actix_web::{web, HttpResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Row};
@@ -22,6 +24,7 @@ pub struct ReviewOut {
     pub created_at: String,
 }
 
+// A buyer reviews an item from a delivered order.
 pub async fn create(
     pool: web::Data<PgPool>,
     auth: AuthUser,
@@ -82,6 +85,7 @@ pub async fn create(
     Ok(HttpResponse::Created().json(serde_json::json!({ "id": id })))
 }
 
+// Reviews and average rating of one item.
 pub async fn list_for_product(
     pool: web::Data<PgPool>,
     path: web::Path<String>,

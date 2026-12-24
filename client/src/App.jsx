@@ -1,3 +1,5 @@
+// Page map: which web address shows which page.
+
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import PaymentCallback from './pages/PaymentCallback';
 import { AuthProvider } from './context/AuthContext';

@@ -1,3 +1,5 @@
+// Home page: search, categories and newest items.
+
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../api';
@@ -16,10 +18,12 @@ export default function Home() {
   const [search, setSearch] = useState('');
   const navigate = useNavigate();
 
+  // Show the eight newest listings.
   useEffect(() => {
     api.get('/products').then((r) => setFeatured(Array.isArray(r.data) ? r.data.slice(0, 8) : [])).catch(() => {});
   }, []);
 
+  // Send the search words to the results page.
   const handleSearch = (e) => {
     e.preventDefault();
     if (search.trim()) navigate(`/search?q=${encodeURIComponent(search)}`);

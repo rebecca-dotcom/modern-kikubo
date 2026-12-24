@@ -1,3 +1,5 @@
+// One item: details, buying with Mobile Money, and reviews.
+
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -46,6 +48,7 @@ export default function ProductDetail() {
     }
   }, [user, id]);
 
+  // Only buyers with a delivered order can leave a review.
   async function handleReviewSubmit(e) {
     e.preventDefault();
     if (!deliveredOrder) return;
@@ -68,6 +71,7 @@ export default function ProductDetail() {
     }
   }
 
+  // Create the order, then go to Pesapal to pay.
   async function handlePay(e) {
     e.preventDefault();
     setErr('');
@@ -230,6 +234,7 @@ export default function ProductDetail() {
   );
 }
 
+// The Mobile Money form (MTN or Airtel).
 function PaymentModal({ total, network, setNetwork, phone, setPhone, processing, err, onPay, onBack }) {
   return (
     <div className="pay-modal">

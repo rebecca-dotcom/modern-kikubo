@@ -1,3 +1,5 @@
+// Shared frame (sidebar and top bar) for the dashboards.
+
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -42,6 +44,7 @@ export default function DashboardLayout({ title, children }) {
   const links = NAV[user?.role] || [];
   const currentTab = searchParams.get('tab');
 
+  // Count pending orders to show the notification badge.
   useEffect(() => {
     if (user?.role === 'VENDOR') {
       api.get('/vendors/me').then(r => {
@@ -62,6 +65,7 @@ export default function DashboardLayout({ title, children }) {
     if (searchQ.trim()) navigate(`/search?q=${encodeURIComponent(searchQ.trim())}`);
   }
 
+  // Highlights the current item in the sidebar.
   function isActive(link) {
     const [path, query] = link.to.split('?');
     if (query) {

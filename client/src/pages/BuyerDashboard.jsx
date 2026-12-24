@@ -1,3 +1,5 @@
+// The buyer's order history.
+
 import { useEffect, useState } from 'react';
 import api from '../api';
 import DashboardLayout from '../components/DashboardLayout';
@@ -9,6 +11,7 @@ export default function BuyerDashboard() {
   const [orders, setOrders] = useState(null);
   const [cancelling, setCancelling] = useState(null);
 
+  // Orders can be cancelled only while still pending.
   async function cancelOrder(id) {
     if (!window.confirm('Cancel this order?')) return;
     setCancelling(id);
@@ -21,6 +24,7 @@ export default function BuyerDashboard() {
     } finally { setCancelling(null); }
   }
 
+  // Load the buyer's orders.
   useEffect(() => {
     api.get('/orders').then(r => setOrders(Array.isArray(r.data) ? r.data : [])).catch(() => setOrders([]));
   }, []);

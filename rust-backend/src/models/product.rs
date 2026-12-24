@@ -20,6 +20,17 @@ pub struct Product {
     pub photos:       Vec<String>,
     pub is_available: bool,
     pub created_at:   NaiveDateTime,
+    /// Shop name and location, shown to buyers.
+    #[sqlx(skip)]
+    pub vendor:       Option<ProductVendor>,
+}
+
+/// The public part of a seller's shop.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductVendor {
+    pub shop_name: String,
+    pub location:  String,
 }
 
 /// Request body for POST /api/products

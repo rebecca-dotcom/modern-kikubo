@@ -1,3 +1,5 @@
+// Where Pesapal sends the buyer back after paying.
+
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../api';
@@ -7,6 +9,7 @@ export default function PaymentCallback() {
   const navigate   = useNavigate();
   const [msg, setMsg] = useState('Confirming your payment…');
 
+  // Ask our API whether the payment really succeeded.
   useEffect(() => {
     const trackingId = params.get('OrderTrackingId');
     if (!trackingId) { navigate('/'); return; }

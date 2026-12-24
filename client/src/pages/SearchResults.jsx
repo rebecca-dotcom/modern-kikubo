@@ -1,3 +1,5 @@
+// Shows items matching the search words.
+
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../api';
@@ -10,6 +12,7 @@ export default function SearchResults() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Search again whenever the words change.
   useEffect(() => {
     if (!q.trim()) return;
     setLoading(true);

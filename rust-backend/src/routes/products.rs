@@ -1,3 +1,5 @@
+// routes/products.rs — listings: browse, create, edit, delete, AI details.
+
 use actix_web::{web, HttpResponse};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use serde::Deserialize;
@@ -8,7 +10,7 @@ use crate::{
     config::Settings,
     errors::AppError,
     middleware::auth::AuthUser,
-    models::product::{CreateProductInput, UpdateProductInput, Product},
+    models::product::{CreateProductInput, UpdateProductInput, Product, ProductVendor},
 };
 
 pub struct AiFields {
@@ -20,6 +22,7 @@ pub struct AiFields {
 
 /// Calls Gemini Flash Vision API to detect size, material, length, width and
 /// generate a product description. Returns None silently on any error.
+// Google Gemini reads the photo and suggests description and size.
 pub async fn generate_ai_fields(api_key: &str, photo_url: &str, title: &str, category: &str) -> Option<AiFields> {
     if api_key.is_empty() {
         return None;
@@ -172,7 +175,23 @@ fn row_to_product(r: &sqlx::postgres::PgRow) -> Product {
         photos:       r.try_get("photos").unwrap_or_default(),
         is_available: r.get("is_available"),
         created_at:   r.get("created_at"),
+        vendor:       None,
     }
+}
+
+/// Adds each product's shop name and location.
+async fn add_vendors(pool: &PgPool, products: &mut [Product]) -> Result<(), sqlx::Error> {
+    let ids: Vec<String> = products.iter().map(|p| p.vendor_id.clone()).collect();
+    let shops = sqlx::query(r#"SELECT id, "shopName", location FROM "Vendor" WHERE id = ANY($1)"#)
+        .bind(&ids)
+        .fetch_all(pool)
+        .await?;
+    for p in products {
+        p.vendor = shops.iter()
+            .find(|s| s.get::<String, _>("id") == p.vendor_id)
+            .map(|s| ProductVendor { shop_name: s.get("shopName"), location: s.get("location") });
+    }
+    Ok(())
 }
 
 const PRODUCT_COLS: &str = r#"
@@ -196,6 +215,7 @@ const PRODUCT_COLS: &str = r#"
     ),
     tag = "Products"
 )]
+// Public catalogue with search and filters.
 pub async fn list(
     pool:  web::Data<PgPool>,
     query: web::Query<ProductQuery>,
@@ -232,12 +252,13 @@ pub async fn list(
         q = q.bind(b);
     }
 
-    let products = q
+    let mut products = q
         .fetch_all(pool.as_ref())
         .await?
         .iter()
         .map(row_to_product)
         .collect::<Vec<_>>();
+    add_vendors(pool.as_ref(), &mut products).await?;
 
     Ok(HttpResponse::Ok().json(products))
 }
@@ -251,6 +272,7 @@ pub async fn list(
     ),
     tag = "Products"
 )]
+// One listing by its id.
 pub async fn get_one(
     pool: web::Data<PgPool>,
     path: web::Path<String>,
@@ -263,7 +285,9 @@ pub async fn get_one(
         .await?
         .ok_or(AppError::NotFound)?;
 
-    Ok(HttpResponse::Ok().json(row_to_product(&r)))
+    let mut found = [row_to_product(&r)];
+    add_vendors(pool.as_ref(), &mut found).await?;
+    Ok(HttpResponse::Ok().json(&found[0]))
 }
 
 #[utoipa::path(
@@ -276,6 +300,7 @@ pub async fn get_one(
     security(("BearerAuth" = [])),
     tag = "Products"
 )]
+// Sellers add a listing.
 pub async fn create(
     pool:     web::Data<PgPool>,
     settings: web::Data<Settings>,
@@ -368,6 +393,7 @@ pub async fn create(
     security(("BearerAuth" = [])),
     tag = "Products"
 )]
+// Edit a listing.
 pub async fn update(
     pool: web::Data<PgPool>,
     auth: AuthUser,
@@ -445,6 +471,7 @@ pub async fn update(
     security(("BearerAuth" = [])),
     tag = "Products"
 )]
+// Delete a listing.
 pub async fn delete(
     pool: web::Data<PgPool>,
     auth: AuthUser,

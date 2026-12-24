@@ -1,3 +1,5 @@
+// routes/payments.rs — Mobile Money payments through Pesapal (test environment).
+
 use actix_web::{web, HttpResponse};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -65,6 +67,7 @@ struct BillingAddress {
     last_name:     String,
 }
 
+// Pesapal access token, cached until it expires.
 async fn get_token(settings: &Settings) -> Result<String, AppError> {
     {
         let cache = TOKEN_CACHE.lock().unwrap();
@@ -94,6 +97,7 @@ async fn get_token(settings: &Settings) -> Result<String, AppError> {
     Ok(resp.token)
 }
 
+// Registers the address Pesapal notifies.
 async fn get_ipn_id(token: &str, settings: &Settings) -> Result<String, AppError> {
     {
         let cache = IPN_ID.lock().unwrap();
@@ -118,12 +122,43 @@ async fn get_ipn_id(token: &str, settings: &Settings) -> Result<String, AppError
     Ok(resp.ipn_id)
 }
 
+// Creates the order and returns the Pesapal payment page.
 pub async fn initiate(
     pool:     web::Data<PgPool>,
     settings: web::Data<Settings>,
     auth:     AuthUser,
     body:     web::Json<CreateOrderInput>,
 ) -> Result<HttpResponse, AppError> {
+    // Seller and prices come from the database, never from the browser,
+    // so a buyer cannot change what they pay.
+    let mut vendor_id = String::new();
+    let mut amount: i32 = 5000; // delivery fee in UGX
+    let mut lines: Vec<(&str, i32, i32)> = Vec::new(); // (product, quantity, price)
+    for item in &body.items {
+        let row = sqlx::query(
+            r#"SELECT "vendorId", price FROM "Product" WHERE id = $1 AND "isAvailable" = true"#,
+        )
+        .bind(&item.product_id)
+        .fetch_optional(pool.as_ref()).await?
+        .ok_or_else(|| AppError::BadRequest("This item is no longer available".to_string()))?;
+
+        let seller: String = row.get("vendorId");
+        if !vendor_id.is_empty() && vendor_id != seller {
+            return Err(AppError::BadRequest("One order can only have one seller".to_string()));
+        }
+        if item.quantity < 1 || item.quantity > 100 {
+            return Err(AppError::BadRequest("Invalid quantity".to_string()));
+        }
+        vendor_id = seller;
+        let price: i32 = row.get("price");
+        amount += price * item.quantity;
+        lines.push((item.product_id.as_str(), item.quantity, price));
+    }
+    if lines.is_empty() {
+        return Err(AppError::BadRequest("The order has no items".to_string()));
+    }
+
+    // Save the order first, then ask Pesapal for a payment page.
     let order_id = Uuid::new_v4().to_string();
     sqlx::query(
         r#"INSERT INTO "Order" (id, "buyerId", "vendorId", "totalAmount", "deliveryAddress", status)
@@ -131,12 +166,12 @@ pub async fn initiate(
     )
     .bind(&order_id)
     .bind(&auth.id)
-    .bind(&body.vendor_id)
-    .bind(body.amount)
+    .bind(&vendor_id)
+    .bind(amount)
     .bind(&body.delivery_address)
     .execute(pool.as_ref()).await?;
 
-    for item in &body.items {
+    for &(product_id, quantity, price) in &lines {
         let item_id = Uuid::new_v4().to_string();
         sqlx::query(
             r#"INSERT INTO "OrderItem" (id, "orderId", "productId", quantity, price)
@@ -144,9 +179,9 @@ pub async fn initiate(
         )
         .bind(&item_id)
         .bind(&order_id)
-        .bind(&item.product_id)
-        .bind(item.quantity)
-        .bind(item.price)
+        .bind(product_id)
+        .bind(quantity)
+        .bind(price)
         .execute(pool.as_ref()).await?;
     }
 
@@ -174,7 +209,7 @@ pub async fn initiate(
         .json(&OrderRequest {
             id:              &order_id,
             currency:        "UGX",
-            amount:          body.amount,
+            amount,
             description:     "Modern Kikubo order",
             callback_url:    format!("{}/payment/callback", settings.client_url),
             notification_id: ipn_id,
@@ -192,7 +227,7 @@ pub async fn initiate(
     let vendor_row = sqlx::query(
         r#"SELECT u.name, u.email FROM "Vendor" v JOIN "User" u ON u.id = v."userId" WHERE v.id = $1"#,
     )
-    .bind(&body.vendor_id)
+    .bind(&vendor_id)
     .fetch_optional(pool.as_ref()).await?;
 
     // Send order confirmation email (fire-and-forget — don't block the response).
@@ -205,7 +240,7 @@ pub async fn initiate(
         let name_clone = buyer_name.clone();
         let oid        = order_id.clone();
         let addr       = body.delivery_address.clone();
-        let amt        = body.amount;
+        let amt        = amount;
         let titles     = item_titles.clone();
         tokio::spawn(async move {
             email::send_order_confirmation(
@@ -223,7 +258,7 @@ pub async fn initiate(
         let oid   = order_id.clone();
         let buyer = buyer_name.clone();
         let addr  = body.delivery_address.clone();
-        let amt   = body.amount;
+        let amt   = amount;
         let titles = item_titles.clone();
         tokio::spawn(async move {
             email::send_vendor_new_order(
@@ -241,7 +276,7 @@ pub async fn initiate(
     )
     .bind(&pay_id)
     .bind(&order_id)
-    .bind(body.amount)
+    .bind(amount)
     .bind(method)
     .bind(&pesapal.order_tracking_id)
     .execute(pool.as_ref()).await?;
@@ -252,6 +287,7 @@ pub async fn initiate(
     })))
 }
 
+// Asks Pesapal for the result and updates the order.
 pub async fn verify(
     pool:     web::Data<PgPool>,
     settings: web::Data<Settings>,

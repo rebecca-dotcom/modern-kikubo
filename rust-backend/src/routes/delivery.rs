@@ -1,3 +1,5 @@
+// routes/delivery.rs — boda rider deliveries.
+
 use actix_web::{web, HttpResponse};
 use serde::Deserialize;
 use sqlx::{PgPool, Row};
@@ -14,6 +16,7 @@ pub struct AssignBody {
     pub boda_id: String,
 }
 
+// The rider's delivery queue.
 pub async fn list_orders(
     pool: web::Data<PgPool>,
     auth: AuthUser,
@@ -63,6 +66,7 @@ pub async fn list_orders(
     Ok(HttpResponse::Ok().json(orders))
 }
 
+// An admin gives an order to a rider.
 pub async fn assign_boda(
     pool:      web::Data<PgPool>,
     broadcast: web::Data<broadcast::Sender<String>>,
@@ -84,6 +88,7 @@ pub async fn assign_boda(
     Ok(HttpResponse::Ok().json(serde_json::json!({ "success": true })))
 }
 
+// The rider marks progress on a delivery.
 pub async fn update_status(
     pool:      web::Data<PgPool>,
     broadcast: web::Data<broadcast::Sender<String>>,
